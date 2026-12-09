@@ -122,7 +122,7 @@ function MembersPage() {
     }
     setRole(userRole);
 
-    let query = supabase.from("members").select("*").order("member_number", { ascending: true });
+    let query = supabase.from("members").select("*").order("created_at").order("id");
     if (statusFilter !== "todos") query = query.eq("status", statusFilter);
     const term = search.trim();
     if (term) {
@@ -150,7 +150,8 @@ function MembersPage() {
         titherIds = new Set((tithers ?? []).filter((item) => item.is_tither).map((item) => item.member_id));
       }
     }
-    setMembers((rows ?? []).map((member) => ({ ...member, is_tither: titherIds.has(member.id) })));
+    const orderedRows = [...(rows ?? [])].sort((a, b) => a.member_number - b.member_number);
+    setMembers(orderedRows.map((member) => ({ ...member, is_tither: titherIds.has(member.id) })));
     setLoading(false);
   }, [navigate, search, statusFilter]);
 
@@ -338,7 +339,7 @@ function MembersPage() {
                 <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="phone">WhatsApp do responsável</Label><Input id="phone" type="tel" maxLength={30} value={form.guardian_phone} onChange={(event) => setForm({ ...form, guardian_phone: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="birth_date">Data de nascimento *</Label><Input id="birth_date" required type="date" value={form.birth_date} onChange={(event) => setForm({ ...form, birth_date: event.target.value })} /></div></div>
               </> : <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="phone">Telefone / WhatsApp</Label><Input id="phone" type="tel" maxLength={30} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="birth_date">Data de nascimento</Label><Input id="birth_date" type="date" value={form.birth_date} onChange={(event) => setForm({ ...form, birth_date: event.target.value })} /></div></div>}
               {form.member_type === "adulto" ? <div className="space-y-1.5"><Label htmlFor="joined_at">Data de ingresso</Label><Input id="joined_at" type="date" value={form.joined_at} onChange={(event) => setForm({ ...form, joined_at: event.target.value })} /></div> : null}
-              <div className="space-y-1.5"><Label htmlFor="status">Situação</Label><select id="status" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as FormState["status"] })}><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select></div></div>
+              <div className="space-y-1.5"><Label htmlFor="status">Situação</Label><select id="status" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as FormState["status"] })}><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select></div>
               {role === "admin" ? <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="checkbox" checked={form.is_tither} onChange={(event) => setForm({ ...form, is_tither: event.target.checked })} /> É dizimista?</label> : null}
               {form.member_type === "adulto" ? <div className="space-y-1.5">
                 <Label htmlFor="member-cargo">Cargo na igreja</Label>
