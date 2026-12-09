@@ -14,6 +14,10 @@ import type { AppRole } from "@/lib/auth";
 
 type Member = {
   id: string;
+  member_number: number;
+  member_type: "adulto" | "crianca";
+  guardian_name: string | null;
+  guardian_phone: string | null;
   full_name: string;
   phone: string | null;
   birth_date: string | null;
@@ -25,6 +29,9 @@ type Member = {
 };
 
 type FormState = {
+  member_type: "adulto" | "crianca";
+  guardian_name: string;
+  guardian_phone: string;
   full_name: string;
   phone: string;
   birth_date: string;
@@ -36,6 +43,9 @@ type FormState = {
 };
 
 const emptyForm: FormState = {
+  member_type: "adulto",
+  guardian_name: "",
+  guardian_phone: "",
   full_name: "",
   phone: "",
   birth_date: "",
@@ -79,6 +89,7 @@ function MembersPage() {
   const [message, setMessage] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"todos" | "ativo" | "inativo">("ativo");
+  const [categoryFilter, setCategoryFilter] = useState<"todos" | "adulto" | "crianca">("todos");
   const [form, setForm] = useState<FormState>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
@@ -111,7 +122,7 @@ function MembersPage() {
     }
     setRole(userRole);
 
-    let query = supabase.from("members").select("*").order("full_name");
+    let query = supabase.from("members").select("*").order("member_number", { ascending: true });
     if (statusFilter !== "todos") query = query.eq("status", statusFilter);
     const term = search.trim();
     if (term) {
@@ -145,7 +156,13 @@ function MembersPage() {
 
   useEffect(() => { void loadMembers(); }, [loadMembers]);
 
-  const visibleCount = useMemo(() => members.length, [members]);
+  const visibleMembers = useMemo(
+    () => members.filter((member) => categoryFilter === "todos" || member.member_type === categoryFilter),
+    [members, categoryFilter],
+  );
+  const visibleCount = visibleMembers.length;
+  const adultCount = members.filter((member) => member.member_type === "adulto").length;
+  const childCount = members.filter((member) => member.member_type === "crianca").length;
 
   function selectMessage(member: Member, template: MessageTemplate) {
     const firstName = member.full_name.trim().split(/\s+/)[0];
@@ -158,15 +175,18 @@ function MembersPage() {
     ? `https://wa.me/${recipientNumber}?text=${encodeURIComponent(message.trim())}`
     : null;
 
-  function openNew() {
+  function openNew(memberType: "adulto" | "crianca") {
     setEditingId(null);
-    setForm(emptyForm);
+    setForm({ ...emptyForm, member_type: memberType });
     setFormOpen(true);
   }
 
   function openEdit(member: Member) {
     setEditingId(member.id);
     setForm({
+      member_type: member.member_type,
+      guardian_name: member.guardian_name ?? "",
+      guardian_phone: member.guardian_phone ?? member.phone ?? "",
       full_name: member.full_name,
       phone: member.phone ?? "",
       birth_date: member.birth_date ?? "",
@@ -185,13 +205,20 @@ function MembersPage() {
       toast.error("Informe o nome completo.");
       return;
     }
+    if (form.member_type === "crianca" && (!form.birth_date || !form.guardian_name.trim())) {
+      toast.error("Para cadastrar uma criança, informe a data de nascimento e o responsável legal.");
+      return;
+    }
     setSaving(true);
     const existingMember = members.find((member) => member.id === editingId);
     const cargo = form.cargo.trim() || null;
     const payload = {
       ...(cargo || existingMember?.cargo ? { cargo } : {}),
+      member_type: form.member_type,
+      guardian_name: form.member_type === "crianca" ? form.guardian_name.trim() : null,
+      guardian_phone: form.member_type === "crianca" ? form.guardian_phone.trim() || null : null,
       full_name: form.full_name.trim(),
-      phone: form.phone.trim() || null,
+      phone: (form.member_type === "crianca" ? form.guardian_phone : form.phone).trim() || null,
       birth_date: form.birth_date || null,
       joined_at: form.joined_at || null,
       status: form.status,
@@ -199,14 +226,14 @@ function MembersPage() {
     };
     let memberId = editingId;
     if (editingId) {
-      const { error: updateError } = await supabase.from("members").update(payload).eq("id", editingId);
+      const { error: updateError } = await supabase.from("members").update(payload as never).eq("id", editingId);
       if (updateError) {
         toast.error("Não foi possível salvar o cadastro. " + updateError.message);
         setSaving(false);
         return;
       }
     } else {
-      const { data: inserted, error: insertError } = await supabase.from("members").insert(payload).select("id").single();
+      const { data: inserted, error: insertError } = await supabase.from("members").insert(payload as never).select("id").single();
       if (insertError || !inserted) {
         toast.error("Não foi possível salvar o cadastro. " + (insertError?.message ?? ""));
         setSaving(false);
@@ -251,12 +278,20 @@ function MembersPage() {
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div><p className="text-sm font-medium text-primary">Gestão da igreja</p><h1 className="mt-1 font-display text-3xl font-semibold">Membros</h1><p className="mt-2 text-sm text-muted-foreground">Cadastre, pesquise e mantenha os registros atualizados.</p></div>
-          <Button onClick={openNew}><Plus /> Novo membro</Button>
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={() => openNew("adulto")}><Plus /> Cadastrar adulto</Button>
+            <Button variant="outline" onClick={() => openNew("crianca")}><Plus /> Cadastrar criança</Button>
+          </div>
         </div>
 
         <Card className="mt-7 border-0 shadow-card">
           <CardHeader className="pb-3"><div className="flex items-center justify-between gap-3"><CardTitle className="font-display text-xl">Cadastro de membros</CardTitle><span className="text-sm text-muted-foreground">{visibleCount} registro(s)</span></div></CardHeader>
           <CardContent>
+            <div className="mb-4 flex flex-wrap gap-2">
+              <Button size="sm" variant={categoryFilter === "todos" ? "default" : "outline"} onClick={() => setCategoryFilter("todos")}>Todos ({members.length})</Button>
+              <Button size="sm" variant={categoryFilter === "adulto" ? "default" : "outline"} onClick={() => setCategoryFilter("adulto")}>Adultos ({adultCount})</Button>
+              <Button size="sm" variant={categoryFilter === "crianca" ? "default" : "outline"} onClick={() => setCategoryFilter("crianca")}>Crianças ({childCount})</Button>
+            </div>
             <div className="mb-5 flex flex-col gap-3 sm:flex-row">
               <div className="relative flex-1"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} /><Input className="pl-9" placeholder="Buscar por nome ou telefone" value={search} onChange={(event) => setSearch(event.target.value)} /></div>
               <select className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as typeof statusFilter)} aria-label="Filtrar situação">
@@ -264,8 +299,8 @@ function MembersPage() {
               </select>
             </div>
             {error ? <div role="alert" className="mb-4 flex gap-2 rounded-lg bg-destructive-soft p-3 text-sm text-destructive"><ShieldAlert size={18} />{error}</div> : null}
-            {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando membros...</div> : members.length ? (
-              <div className="overflow-x-auto"><table className="w-full min-w-[650px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Nome</th><th className="pb-3 font-medium">Telefone</th><th className="pb-3 font-medium">Nascimento</th><th className="pb-3 font-medium">Situação</th>{role === "admin" ? <th className="pb-3 font-medium">Dizimista</th> : null}<th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{members.map((member) => <tr key={member.id}><td className="py-3 pr-3 font-medium">{member.full_name}{member.cargo ? <span className="mt-0.5 block text-xs text-muted-foreground">{member.cargo}</span> : null}</td><td className="py-3 pr-3 text-muted-foreground">{member.phone || "—"}</td><td className="py-3 pr-3 text-muted-foreground">{member.birth_date ? new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${member.birth_date}T12:00:00Z`)) : "—"}</td><td className="py-3 pr-3"><span className={member.status === "ativo" ? "rounded-full bg-success-soft px-2.5 py-1 text-xs text-success" : "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"}>{member.status === "ativo" ? "Ativo" : "Inativo"}</span></td>{role === "admin" ? <td className="py-3 pr-3 text-muted-foreground">{member.is_tither ? "Sim" : "Não"}</td> : null}<td className="py-3 text-right"><div className="inline-flex gap-1"><Button variant="ghost" size="icon" aria-label={`Mensagem no WhatsApp para ${member.full_name}`} title={whatsappNumber(member.phone) ? "Preparar mensagem no WhatsApp" : "Cadastre um WhatsApp com DDD"} disabled={!whatsappNumber(member.phone)} onClick={() => { selectMessage(member, defaultTemplate); setRecipient(member); }}><MessageCircle size={16} /></Button><Button variant="ghost" size="icon" aria-label={`Editar ${member.full_name}`} onClick={() => openEdit(member)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label={member.status === "ativo" ? "Inativar membro" : "Reativar membro"} onClick={() => void toggleStatus(member)}><UserX size={16} /></Button></div></td></tr>)}</tbody></table></div>
+            {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando membros...</div> : visibleMembers.length ? (
+              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Nº</th><th className="pb-3 font-medium">Nome</th><th className="pb-3 font-medium">Telefone</th><th className="pb-3 font-medium">Nascimento</th><th className="pb-3 font-medium">Situação</th>{role === "admin" ? <th className="pb-3 font-medium">Dizimista</th> : null}<th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{visibleMembers.map((member) => <tr key={member.id}><td className="py-3 pr-3 font-semibold text-primary">#{String(member.member_number).padStart(4, "0")}</td><td className="py-3 pr-3 font-medium">{member.full_name}<span className="mt-0.5 block text-xs text-muted-foreground">{member.member_type === "crianca" ? "Criança" : "Adulto"}</span>{member.cargo ? <span className="mt-0.5 block text-xs text-muted-foreground">{member.cargo}</span> : null}</td><td className="py-3 pr-3 text-muted-foreground">{member.phone || "—"}</td><td className="py-3 pr-3 text-muted-foreground">{member.birth_date ? new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${member.birth_date}T12:00:00Z`)) : "—"}</td><td className="py-3 pr-3"><span className={member.status === "ativo" ? "rounded-full bg-success-soft px-2.5 py-1 text-xs text-success" : "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"}>{member.status === "ativo" ? "Ativo" : "Inativo"}</span></td>{role === "admin" ? <td className="py-3 pr-3 text-muted-foreground">{member.is_tither ? "Sim" : "Não"}</td> : null}<td className="py-3 text-right"><div className="inline-flex gap-1"><Button variant="ghost" size="icon" aria-label={`Mensagem no WhatsApp para ${member.full_name}`} title={whatsappNumber(member.phone) ? "Preparar mensagem no WhatsApp" : "Cadastre um WhatsApp com DDD"} disabled={!whatsappNumber(member.phone)} onClick={() => { selectMessage(member, defaultTemplate); setRecipient(member); }}><MessageCircle size={16} /></Button><Button variant="ghost" size="icon" aria-label={`Editar ${member.full_name}`} onClick={() => openEdit(member)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label={member.status === "ativo" ? "Inativar membro" : "Reativar membro"} onClick={() => void toggleStatus(member)}><UserX size={16} /></Button></div></td></tr>)}</tbody></table></div>
             ) : <div className="py-12 text-center"><Users className="mx-auto text-muted-foreground" size={28} /><p className="mt-3 text-sm font-medium">Nenhum membro encontrado</p><p className="mt-1 text-xs text-muted-foreground">Altere a busca ou cadastre um novo membro.</p></div>}
           </CardContent>
         </Card>
@@ -295,16 +330,20 @@ function MembersPage() {
 
         {formOpen ? <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}>
           <section role="dialog" aria-modal="true" aria-labelledby="member-form-title" className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card p-5 shadow-raised sm:rounded-2xl sm:p-7">
-            <div className="mb-5 flex items-center justify-between"><div><h2 id="member-form-title" className="font-display text-2xl font-semibold">{editingId ? "Editar membro" : "Novo membro"}</h2><p className="mt-1 text-sm text-muted-foreground">Preencha os dados do cadastro.</p></div><Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => setFormOpen(false)}><X /></Button></div>
+            <div className="mb-5 flex items-center justify-between"><div><h2 id="member-form-title" className="font-display text-2xl font-semibold">{editingId ? (form.member_type === "crianca" ? "Editar cadastro de criança" : "Editar cadastro de adulto") : (form.member_type === "crianca" ? "Cadastro de criança" : "Cadastro de adulto")}</h2><p className="mt-1 text-sm text-muted-foreground">{form.member_type === "crianca" ? "Informe os dados da criança e de seu responsável legal." : "Preencha os dados do membro adulto."}</p></div><Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => setFormOpen(false)}><X /></Button></div>
             <form onSubmit={saveMember} className="space-y-4">
-              <div className="space-y-1.5"><Label htmlFor="full_name">Nome completo *</Label><Input id="full_name" required maxLength={160} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></div>
-              <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="phone">Telefone / WhatsApp</Label><Input id="phone" type="tel" maxLength={30} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="birth_date">Data de nascimento</Label><Input id="birth_date" type="date" value={form.birth_date} onChange={(event) => setForm({ ...form, birth_date: event.target.value })} /></div></div>
-              <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="joined_at">Data de ingresso</Label><Input id="joined_at" type="date" value={form.joined_at} onChange={(event) => setForm({ ...form, joined_at: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="status">Situação</Label><select id="status" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as FormState["status"] })}><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select></div></div>
+              <div className="space-y-1.5"><Label htmlFor="full_name">{form.member_type === "crianca" ? "Nome completo da criança *" : "Nome completo *"}</Label><Input id="full_name" required maxLength={160} value={form.full_name} onChange={(event) => setForm({ ...form, full_name: event.target.value })} /></div>
+              {form.member_type === "crianca" ? <>
+                <div className="space-y-1.5"><Label htmlFor="guardian_name">Nome do responsável legal *</Label><Input id="guardian_name" required maxLength={160} value={form.guardian_name} onChange={(event) => setForm({ ...form, guardian_name: event.target.value })} /></div>
+                <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="phone">WhatsApp do responsável</Label><Input id="phone" type="tel" maxLength={30} value={form.guardian_phone} onChange={(event) => setForm({ ...form, guardian_phone: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="birth_date">Data de nascimento *</Label><Input id="birth_date" required type="date" value={form.birth_date} onChange={(event) => setForm({ ...form, birth_date: event.target.value })} /></div></div>
+              </> : <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="phone">Telefone / WhatsApp</Label><Input id="phone" type="tel" maxLength={30} value={form.phone} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="birth_date">Data de nascimento</Label><Input id="birth_date" type="date" value={form.birth_date} onChange={(event) => setForm({ ...form, birth_date: event.target.value })} /></div></div>}
+              {form.member_type === "adulto" ? <div className="space-y-1.5"><Label htmlFor="joined_at">Data de ingresso</Label><Input id="joined_at" type="date" value={form.joined_at} onChange={(event) => setForm({ ...form, joined_at: event.target.value })} /></div> : null}
+              <div className="space-y-1.5"><Label htmlFor="status">Situação</Label><select id="status" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.status} onChange={(event) => setForm({ ...form, status: event.target.value as FormState["status"] })}><option value="ativo">Ativo</option><option value="inativo">Inativo</option></select></div></div>
               {role === "admin" ? <label className="flex items-center gap-2 rounded-lg border p-3 text-sm"><input type="checkbox" checked={form.is_tither} onChange={(event) => setForm({ ...form, is_tither: event.target.checked })} /> É dizimista?</label> : null}
-              <div className="space-y-1.5">
+              {form.member_type === "adulto" ? <div className="space-y-1.5">
                 <Label htmlFor="member-cargo">Cargo na igreja</Label>
                 <Input id="member-cargo" maxLength={100} placeholder="Ex.: obreiro, pastora, líder de louvor" value={form.cargo} onChange={(event) => setForm({ ...form, cargo: event.target.value })} />
-              </div>
+              </div> : null}
               <div className="space-y-1.5"><Label htmlFor="notes">Observações</Label><textarea id="notes" rows={3} maxLength={2000} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>
               <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : null} Salvar cadastro</Button></div>
             </form>
