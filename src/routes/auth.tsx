@@ -161,7 +161,7 @@ function AuthPage() {
       }
 
       queryClient.removeQueries({ queryKey: ["auth", "me"] });
-      const target = roles?.some((item) => item.role === "tesoureiro") && !roles?.some((item) => item.role === "admin" || item.role === "secretaria") ? "/financeiro" : redirect ?? "/painel";
+      const target = redirect ?? "/painel";
       await navigate({ to: target, replace: true });
     } catch {
       setError("Ocorreu uma falha de conexão durante o acesso. Tente novamente.");
