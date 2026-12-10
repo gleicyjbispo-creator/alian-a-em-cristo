@@ -102,6 +102,8 @@ function FinancePage() {
 
   const memberNames = useMemo(() => new Map(members.map((member) => [member.id, member.full_name])), [members]);
   const filtered = useMemo(() => entries.filter((entry) => {
+    // Despesas canceladas permanecem no histórico do banco, mas não aparecem no painel da tesouraria.
+    if (entry.entry_type === "despesa" && entry.is_cancelled) return false;
     const typeOk = typeFilter === "todos" || entry.entry_type === typeFilter;
     const name = entry.member_id ? memberNames.get(entry.member_id) ?? "" : "anonimo";
     const searchOk = !search.trim() || name.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR")) || entry.notes?.toLocaleLowerCase("pt-BR").includes(search.trim().toLocaleLowerCase("pt-BR"));
