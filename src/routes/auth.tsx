@@ -152,7 +152,7 @@ function AuthPage() {
         return;
       }
 
-      const hasAccess = roles?.some((item) => item.role === "admin" || item.role === "secretaria");
+      const hasAccess = roles?.some((item) => item.role === "admin" || item.role === "secretaria" || item.role === "tesoureiro");
       if (!hasAccess) {
         await supabase.auth.signOut();
         setError("Sua conta existe, mas ainda não tem perfil de acesso ao sistema. Configure o perfil Administrador no Supabase e tente novamente.");
@@ -161,7 +161,7 @@ function AuthPage() {
       }
 
       queryClient.removeQueries({ queryKey: ["auth", "me"] });
-      await navigate({ to: redirect ?? "/painel", replace: true });
+      const target = roles?.some((item) => item.role === "tesoureiro") && !roles?.some((item) => item.role === "admin" || item.role === "secretaria") ? "/financeiro" : redirect ?? "/painel";\n      await navigate({ to: target, replace: true });
     } catch {
       setError("Ocorreu uma falha de conexão durante o acesso. Tente novamente.");
       setLoading(false);
