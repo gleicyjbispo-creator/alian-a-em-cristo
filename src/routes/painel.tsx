@@ -129,10 +129,6 @@ function DashboardPage() {
         await navigate({ to: "/auth", replace: true });
         return;
       }
-      if (userRole === "tesoureiro") {
-        await navigate({ to: "/financeiro", replace: true });
-        return;
-      }
       if (active) setRole(userRole);
 
       const today = saoPauloDate();
