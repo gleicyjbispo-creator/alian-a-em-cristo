@@ -55,6 +55,7 @@ function FinancePage() {
   const [month, setMonth] = useState(String(new Date().getMonth() + 1).padStart(2, "0"));
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [typeFilter, setTypeFilter] = useState("todos");
+  const [reportPeriod, setReportPeriod] = useState<"mes" | "trimestre" | "semestre">("mes");
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<EntryForm>(blank);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -217,6 +218,66 @@ function FinancePage() {
     w.document.close();
   }
 
+
+  async function exportAccountability() {
+    const selectedMonth = Number(month);
+    const selectedYear = Number(year);
+    let startMonth = selectedMonth;
+    let endMonth = selectedMonth;
+    if (reportPeriod === "trimestre") {
+      startMonth = Math.floor((selectedMonth - 1) / 3) * 3 + 1;
+      endMonth = startMonth + 2;
+    } else if (reportPeriod === "semestre") {
+      startMonth = selectedMonth <= 6 ? 1 : 7;
+      endMonth = startMonth + 5;
+    }
+    const startDate = `${selectedYear}-${String(startMonth).padStart(2, "0")}-01`;
+    const endDate = new Date(Date.UTC(selectedYear, endMonth, 0)).toISOString().slice(0, 10);
+    const { data, error: reportError } = await supabase.from("financial_entries")
+      .select("entry_type, amount_cents, entry_date, category, is_cancelled")
+      .lte("entry_date", endDate)
+      .order("entry_date", { ascending: true });
+    if (reportError || !data) {
+      toast.error("Não foi possível montar a prestação de contas.");
+      return;
+    }
+    const active = data.filter((entry) => !entry.is_cancelled);
+    const before = active.filter((entry) => entry.entry_date < startDate);
+    const periodEntries = active.filter((entry) => entry.entry_date >= startDate && entry.entry_date <= endDate);
+    const balanceOf = (items: typeof active) => items.reduce((sum, entry) => sum + (entry.entry_type === "despesa" ? -entry.amount_cents : entry.amount_cents), 0);
+    const opening = balanceOf(before);
+    const incomeTithe = periodEntries.filter((entry) => entry.entry_type === "dizimo").reduce((sum, entry) => sum + entry.amount_cents, 0);
+    const incomeOffering = periodEntries.filter((entry) => entry.entry_type === "oferta").reduce((sum, entry) => sum + entry.amount_cents, 0);
+    const expenses = periodEntries.filter((entry) => entry.entry_type === "despesa");
+    const expenseTotal = expenses.reduce((sum, entry) => sum + entry.amount_cents, 0);
+    const closing = opening + incomeTithe + incomeOffering - expenseTotal;
+    const byCategory = new Map<string, number>();
+    expenses.forEach((entry) => {
+      const key = entry.category || "Outros";
+      byCategory.set(key, (byCategory.get(key) || 0) + entry.amount_cents);
+    });
+    const categoryRows = [...byCategory.entries()].sort((a, b) => b[1] - a[1]).map(([category, amount]) => `<tr><td>${category}</td><td>${brl(amount)}</td></tr>`).join("");
+    const periodLabel = reportPeriod === "mes" ? monthNames[startMonth - 1] : reportPeriod === "trimestre" ? `${Math.ceil(startMonth / 3)}º Trimestre` : `${startMonth === 1 ? "1º" : "2º"} Semestre`;
+    const dateLabel = `${String(startMonth).padStart(2, "0")}/${selectedYear} a ${String(endMonth).padStart(2, "0")}/${selectedYear}`;
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Prestação de Contas - MARC</title><style>
+      *{box-sizing:border-box}body{font:13px Arial,sans-serif;padding:30px;color:#222;max-width:900px;margin:auto}.head{display:flex;align-items:center;gap:18px;border-bottom:2px solid #b89a58;padding-bottom:16px}.logo{width:105px;height:78px;object-fit:contain}.head h2{font-size:17px;margin:0 0 6px}.head p{margin:0;color:#555}.title{text-align:center;margin:26px 0 5px;font-size:22px;text-transform:uppercase}.period{text-align:center;color:#555;margin:0 0 24px}.intro{line-height:1.6;margin:18px 0}.summary{width:100%;border-collapse:collapse;margin:18px 0}.summary td{padding:11px;border-bottom:1px solid #ddd}.summary td:last-child{text-align:right;font-weight:bold}.summary .final{font-size:15px;background:#f4f1e9;border-top:2px solid #b89a58}.section{font-size:15px;margin:26px 0 8px}table.detail{width:100%;border-collapse:collapse}table.detail th,table.detail td{border:1px solid #ddd;padding:9px;text-align:left}table.detail th{background:#f1f1f1}table.detail td:last-child{text-align:right}.note{margin-top:24px;line-height:1.6}.sign{display:grid;grid-template-columns:1fr 1fr;gap:55px;margin:78px 18px 0;text-align:center;break-inside:avoid}.line{border-top:1px solid #333;padding-top:9px}.line b{display:block}.line small{color:#555}@media print{body{padding:0}}</style></head><body>
+      <header class="head"><img class="logo" src="/imagens/logo-marc.jpeg" alt="Logomarca"><div><h2>Ministério Aliança Renascendo em Cristo</h2><p>Prestação de contas à igreja</p></div></header>
+      <h1 class="title">Prestação de Contas</h1><p class="period">${periodLabel} · ${dateLabel}</p>
+      <p class="intro">Apresentamos à igreja o demonstrativo financeiro referente ao período acima, com os valores registrados de entradas e despesas, para fins de transparência e acompanhamento da administração dos recursos.</p>
+      <h2 class="section">Resumo financeiro</h2><table class="summary"><tbody>
+      <tr><td>Saldo inicial do período</td><td>${brl(opening)}</td></tr><tr><td>Dízimos recebidos</td><td>${brl(incomeTithe)}</td></tr><tr><td>Ofertas recebidas</td><td>${brl(incomeOffering)}</td></tr><tr><td>Total de despesas</td><td>− ${brl(expenseTotal)}</td></tr><tr class="final"><td><b>Saldo final</b></td><td>${brl(closing)}</td></tr>
+      </tbody></table>
+      <h2 class="section">Despesas por categoria</h2><table class="detail"><thead><tr><th>Categoria</th><th>Valor</th></tr></thead><tbody>${categoryRows || '<tr><td colspan="2">Nenhuma despesa registrada no período.</td></tr>'}</tbody></table>
+      <p class="note">Declaramos que os valores apresentados correspondem aos lançamentos registrados na tesouraria até a data de emissão deste documento. Emitido em ${new Date().toLocaleDateString("pt-BR")}.</p>
+      <section class="sign"><div class="line"><b>Tesoureiro(a)</b><small>Ministério Aliança Renascendo em Cristo</small></div><div class="line"><b>Pastor Presidente</b><small>Ministério Aliança Renascendo em Cristo</small></div></section>
+      </body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) { toast.error("Permita pop-ups para gerar o PDF."); return; }
+    w.onload = () => w.print();
+    w.document.write(html);
+    w.document.close();
+  }
+
   function exportCsv() {
     const rows = [
       ["Data", "Tipo", "Categoria", "Valor (R$)", "Forma de pagamento", "Membro", "Observação", "Situação"],
@@ -244,7 +305,7 @@ function FinancePage() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-4 py-4 backdrop-blur md:px-8"><div className="flex items-center gap-3"><BrandMark /><BrandName /></div><Button variant="outline" size="sm" onClick={() => navigate({ to: "/painel" })}><ArrowLeft /> Painel</Button></header>
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Área exclusiva da tesouraria</p><h1 className="mt-1 font-display text-3xl font-semibold">Tesouraria</h1><p className="mt-2 text-sm text-muted-foreground">Controle de entradas, despesas e saldo da igreja.</p></div><div className="flex gap-2"><Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download /> Exportar CSV</Button><Button variant="outline" onClick={exportPdf} disabled={!filtered.length}><Download /> Relatório PDF</Button><Button onClick={() => openNew("dizimo")}><Plus /> Adicionar entrada</Button><Button variant="outline" onClick={() => openNew("despesa")}><Plus /> Adicionar saída</Button></div></div>
+        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Área exclusiva da tesouraria</p><h1 className="mt-1 font-display text-3xl font-semibold">Tesouraria</h1><p className="mt-2 text-sm text-muted-foreground">Controle de entradas, despesas e saldo da igreja.</p></div><div className="flex gap-2"><Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download /> Exportar CSV</Button><Button variant="outline" onClick={exportPdf} disabled={!filtered.length}><Download /> Relatório PDF</Button><select aria-label="Período da prestação de contas" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={reportPeriod} onChange={(event) => setReportPeriod(event.target.value as "mes" | "trimestre" | "semestre")}><option value="mes">Mês</option><option value="trimestre">Trimestre</option><option value="semestre">Semestre</option></select><Button variant="outline" onClick={() => void exportAccountability()}><Download /> Prestação de contas</Button><Button onClick={() => openNew("dizimo")}><Plus /> Adicionar entrada</Button><Button variant="outline" onClick={() => openNew("despesa")}><Plus /> Adicionar saída</Button></div></div>
         <div className="mt-7 grid gap-4 sm:grid-cols-3"><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de dízimos</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.tithe)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de ofertas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.offering)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Despesas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.expenses)}</p></CardContent></Card></div>
         <Card className="mt-6 border-0 shadow-card"><CardHeader><div className="flex items-center justify-between"><CardTitle className="font-display text-xl">Lançamentos</CardTitle><Wallet className="text-gold" /></div></CardHeader><CardContent>
           <div className="mb-5 grid gap-3 sm:grid-cols-4"><div className="relative sm:col-span-2"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} /><Input className="pl-9" placeholder="Buscar membro ou observação" value={search} onChange={(event) => setSearch(event.target.value)} /></div><select aria-label="Mês" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={month} onChange={(event) => setMonth(event.target.value)}>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}</select><Input aria-label="Ano" type="number" min="2020" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></div>
