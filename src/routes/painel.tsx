@@ -118,9 +118,11 @@ function DashboardPage() {
 
       const userRole: AppRole | null = roles?.some((item) => item.role === "admin")
         ? "admin"
-        : roles?.some((item) => item.role === "secretaria")
-          ? "secretaria"
-          : null;
+        : roles?.some((item) => item.role === "tesoureiro")
+          ? "tesoureiro"
+          : roles?.some((item) => item.role === "secretaria")
+            ? "secretaria"
+            : null;
 
       if (!userRole) {
         await supabase.auth.signOut();
