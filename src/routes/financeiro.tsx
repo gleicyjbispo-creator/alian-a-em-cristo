@@ -170,7 +170,7 @@ function FinancePage() {
         await load();
         return;
       }
-      const safeName = receiptFile.name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9._-]/g, "_");
+      const safeName = receiptFile.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]/g, "_");
       const storagePath = result.data.id + "/" + Date.now() + "-" + safeName;
       const upload = await supabase.storage.from("treasury-receipts").upload(storagePath, receiptFile, { contentType: receiptFile.type, upsert: false });
       if (upload.error) {
