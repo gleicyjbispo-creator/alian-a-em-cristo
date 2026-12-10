@@ -12,20 +12,22 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 type Entry = {
   id: string;
-  entry_type: "dizimo" | "oferta";
+  entry_type: "dizimo" | "oferta" | "despesa";
   amount_cents: number;
   entry_date: string;
   payment_method: "pix" | "dinheiro" | "transferencia" | "outro";
   member_id: string | null;
   notes: string | null;
+  category: string | null;
   is_cancelled: boolean;
   cancelled_at: string | null;
 };
 type MemberOption = { id: string; full_name: string };
-type EntryForm = { entry_type: Entry["entry_type"]; amount: string; entry_date: string; payment_method: Entry["payment_method"]; member_id: string; notes: string };
-const blank: EntryForm = { entry_type: "dizimo", amount: "", entry_date: new Date().toLocaleDateString("en-CA"), payment_method: "pix", member_id: "", notes: "" };
+type EntryForm = { entry_type: Entry["entry_type"]; amount: string; entry_date: string; payment_method: Entry["payment_method"]; member_id: string; notes: string; category: string };
+const blank: EntryForm = { entry_type: "dizimo", amount: "", entry_date: new Date().toLocaleDateString("en-CA"), payment_method: "pix", member_id: "", notes: "", category: "" };
 const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const paymentLabels = { pix: "Pix", dinheiro: "Dinheiro", transferencia: "Transferência", outro: "Outro" };
+const expenseCategories = ["Aluguel", "Água e luz", "Internet", "Alimentação", "Manutenção", "Eventos", "Missões", "Materiais", "Transporte", "Outros"];
 
 function brl(cents: number) {
   return new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(cents / 100);
@@ -72,8 +74,8 @@ function FinancePage() {
     const currentUserId = session.session.user.id;
     setUserId(currentUserId);
     const { data: roles, error: roleError } = await supabase.from("user_roles").select("role").eq("user_id", currentUserId);
-    if (roleError || !roles?.some((role) => role.role === "admin")) {
-      toast.error("Acesso restrito ao administrador.");
+    if (roleError || !roles?.some((role) => role.role === "admin" || role.role === "tesoureiro")) {
+      toast.error("Acesso restrito à tesouraria.");
       await navigate({ to: "/painel", replace: true });
       return;
     }
@@ -81,7 +83,7 @@ function FinancePage() {
     const firstDay = `${year}-${month}-01`;
     const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).toISOString().slice(0, 10);
     const [entryResult, memberResult] = await Promise.all([
-      supabase.from("financial_entries").select("id, entry_type, amount_cents, entry_date, payment_method, member_id, notes, is_cancelled, cancelled_at").gte("entry_date", firstDay).lte("entry_date", lastDay).order("entry_date", { ascending: false }),
+      supabase.from("financial_entries").select("id, entry_type, amount_cents, entry_date, payment_method, member_id, notes, category, is_cancelled, cancelled_at").gte("entry_date", firstDay).lte("entry_date", lastDay).order("entry_date", { ascending: false }),
       supabase.from("members").select("id, full_name").eq("status", "ativo").order("full_name"),
     ]);
     if (entryResult.error || memberResult.error) {
@@ -106,9 +108,10 @@ function FinancePage() {
   const totals = useMemo(() => filtered.reduce((result, entry) => {
     if (entry.is_cancelled) return result;
     if (entry.entry_type === "dizimo") result.tithe += entry.amount_cents;
-    else result.offering += entry.amount_cents;
+    else if (entry.entry_type === "oferta") result.offering += entry.amount_cents;
+    else result.expenses += entry.amount_cents;
     return result;
-  }, { tithe: 0, offering: 0 }), [filtered]);
+  }, { tithe: 0, offering: 0, expenses: 0 }), [filtered]);
 
   function openNew() {
     setEditingId(null);
@@ -125,6 +128,7 @@ function FinancePage() {
       payment_method: entry.payment_method,
       member_id: entry.member_id ?? "",
       notes: entry.notes ?? "",
+      category: entry.category ?? "",
     });
     setFormOpen(true);
   }
@@ -144,6 +148,7 @@ function FinancePage() {
       payment_method: form.payment_method,
       member_id: form.entry_type === "dizimo" ? form.member_id || null : null,
       notes: form.notes.trim() || null,
+      category: form.category.trim() || null,
     };
     const result = editingId
       ? await supabase.from("financial_entries").update(payload).eq("id", editingId)
@@ -153,7 +158,7 @@ function FinancePage() {
       setSaving(false);
       return;
     }
-    toast.success(editingId ? "Lançamento atualizado." : "Entrada registrada.");
+    toast.success(editingId ? "Lançamento atualizado." : form.entry_type === "despesa" ? "Despesa registrada." : "Entrada registrada.");
     setFormOpen(false);
     setSaving(false);
     await load();
@@ -174,12 +179,22 @@ function FinancePage() {
     await load();
   }
 
+  function exportPdf() {
+    const rows = filtered.map((entry) => `<tr><td>${new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`))}</td><td>${entry.entry_type === "dizimo" ? "Dízimo" : entry.entry_type === "oferta" ? "Oferta" : "Despesa"}</td><td>${entry.category ?? "—"}</td><td>${paymentLabels[entry.payment_method]}</td><td>${brl(entry.amount_cents)}</td><td>${entry.is_cancelled ? "Cancelado" : "Ativo"}</td></tr>`).join("");
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório da tesouraria MARC</title><style>body{font:14px Arial,sans-serif;padding:28px;color:#222}h1{margin:0 0 6px}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:9px;text-align:left}th{background:#f3f3f3}.totais{margin-top:22px;line-height:1.8}@media print{body{padding:0}}</style></head><body><h1>Relatório da tesouraria · MARC</h1><p>Período: ${month}/${year} · Gerado em ${new Date().toLocaleDateString("pt-BR")}</p><div class="totais"><b>Dízimos:</b> ${brl(totals.tithe)}<br><b>Ofertas:</b> ${brl(totals.offering)}<br><b>Despesas:</b> ${brl(totals.expenses)}<br><b>Saldo:</b> ${brl(totals.tithe + totals.offering - totals.expenses)}</div><table><thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Pagamento</th><th>Valor</th><th>Situação</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\\/script></body></html>`;
+    const w = window.open("", "_blank");
+    if (!w) { toast.error("Permita pop-ups para gerar o PDF."); return; }
+    w.document.write(html);
+    w.document.close();
+  }
+
   function exportCsv() {
     const rows = [
-      ["Data", "Tipo", "Valor (R$)", "Forma de pagamento", "Membro", "Observação", "Situação"],
+      ["Data", "Tipo", "Categoria", "Valor (R$)", "Forma de pagamento", "Membro", "Observação", "Situação"],
       ...filtered.map((entry) => [
         new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`)),
-        entry.entry_type === "dizimo" ? "Dízimo" : "Oferta",
+        entry.entry_type === "dizimo" ? "Dízimo" : entry.entry_type === "oferta" ? "Oferta" : "Despesa",
+        entry.category ?? "",
         (entry.amount_cents / 100).toFixed(2).replace(".", ","),
         paymentLabels[entry.payment_method],
         entry.member_id ? memberNames.get(entry.member_id) ?? "Membro inativo" : "Anônimo",
@@ -200,19 +215,19 @@ function FinancePage() {
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-4 py-4 backdrop-blur md:px-8"><div className="flex items-center gap-3"><BrandMark /><BrandName /></div><Button variant="outline" size="sm" onClick={() => navigate({ to: "/painel" })}><ArrowLeft /> Painel</Button></header>
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-8">
-        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Acesso exclusivo do administrador</p><h1 className="mt-1 font-display text-3xl font-semibold">Financeiro</h1><p className="mt-2 text-sm text-muted-foreground">Controle de dízimos e ofertas da igreja.</p></div><div className="flex gap-2"><Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download /> Exportar CSV</Button><Button onClick={openNew}><Plus /> Novo lançamento</Button></div></div>
-        <div className="mt-7 grid gap-4 sm:grid-cols-2"><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de dízimos</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.tithe)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de ofertas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.offering)}</p></CardContent></Card></div>
+        <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Área exclusiva da tesouraria</p><h1 className="mt-1 font-display text-3xl font-semibold">Financeiro</h1><p className="mt-2 text-sm text-muted-foreground">Controle de entradas, despesas e saldo da igreja.</p></div><div className="flex gap-2"><Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download /> Exportar CSV</Button><Button variant="outline" onClick={exportPdf} disabled={!filtered.length}><Download /> Relatório PDF</Button><Button onClick={openNew}><Plus /> Novo lançamento</Button></div></div>
+        <div className="mt-7 grid gap-4 sm:grid-cols-3"><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de dízimos</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.tithe)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de ofertas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.offering)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Despesas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.expenses)}</p></CardContent></Card></div>
         <Card className="mt-6 border-0 shadow-card"><CardHeader><div className="flex items-center justify-between"><CardTitle className="font-display text-xl">Lançamentos</CardTitle><Wallet className="text-gold" /></div></CardHeader><CardContent>
           <div className="mb-5 grid gap-3 sm:grid-cols-4"><div className="relative sm:col-span-2"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} /><Input className="pl-9" placeholder="Buscar membro ou observação" value={search} onChange={(event) => setSearch(event.target.value)} /></div><select aria-label="Mês" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={month} onChange={(event) => setMonth(event.target.value)}>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}</select><Input aria-label="Ano" type="number" min="2020" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></div>
-          <div className="mb-4 flex flex-wrap gap-2"><Button size="sm" variant={typeFilter === "todos" ? "soft" : "outline"} onClick={() => setTypeFilter("todos")}>Todos</Button><Button size="sm" variant={typeFilter === "dizimo" ? "soft" : "outline"} onClick={() => setTypeFilter("dizimo")}>Dízimos</Button><Button size="sm" variant={typeFilter === "oferta" ? "soft" : "outline"} onClick={() => setTypeFilter("oferta")}>Ofertas</Button></div>
+          <div className="mb-4 flex flex-wrap gap-2"><Button size="sm" variant={typeFilter === "todos" ? "soft" : "outline"} onClick={() => setTypeFilter("todos")}>Todos</Button><Button size="sm" variant={typeFilter === "dizimo" ? "soft" : "outline"} onClick={() => setTypeFilter("dizimo")}>Dízimos</Button><Button size="sm" variant={typeFilter === "oferta" ? "soft" : "outline"} onClick={() => setTypeFilter("oferta")}>Ofertas</Button><Button size="sm" variant={typeFilter === "despesa" ? "soft" : "outline"} onClick={() => setTypeFilter("despesa")}>Despesas</Button></div>
           {error ? <div role="alert" className="mb-4 flex gap-2 rounded-lg bg-destructive-soft p-3 text-sm text-destructive"><ShieldAlert size={18} />{error}</div> : null}
-          {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando lançamentos...</div> : filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Data</th><th className="pb-3 font-medium">Tipo</th><th className="pb-3 font-medium">Pessoa</th><th className="pb-3 font-medium">Pagamento</th><th className="pb-3 font-medium">Valor</th><th className="pb-3 font-medium">Situação</th><th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{filtered.map((entry) => <tr key={entry.id} className={entry.is_cancelled ? "opacity-55" : ""}><td className="py-3 pr-3">{new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`))}</td><td className="py-3 pr-3">{entry.entry_type === "dizimo" ? "Dízimo" : "Oferta"}</td><td className="py-3 pr-3">{entry.entry_type === "oferta" || !entry.member_id ? "Anônimo" : memberNames.get(entry.member_id) ?? "Membro inativo"}</td><td className="py-3 pr-3">{paymentLabels[entry.payment_method]}</td><td className="py-3 pr-3 tabular font-semibold">{brl(entry.amount_cents)}</td><td className="py-3 pr-3">{entry.is_cancelled ? <span className="text-xs text-destructive">Cancelado</span> : <span className="text-xs text-success">Ativo</span>}</td><td className="py-3 text-right"><div className="inline-flex gap-1">{!entry.is_cancelled ? <><Button variant="ghost" size="icon" aria-label="Editar lançamento" onClick={() => openEdit(entry)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label="Cancelar lançamento" onClick={() => void cancelEntry(entry)}><Ban size={16} /></Button></> : null}</div></td></tr>)}</tbody></table></div> : <div className="py-12 text-center"><Wallet className="mx-auto text-muted-foreground" size={28} /><p className="mt-3 text-sm font-medium">Nenhum lançamento neste período</p><p className="mt-1 text-xs text-muted-foreground">Altere os filtros ou registre uma nova entrada.</p></div>}
-          <p className="mt-4 border-t pt-4 text-right text-sm font-semibold">Total do período filtrado: {brl(totals.tithe + totals.offering)}</p>
+          {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando lançamentos...</div> : filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Data</th><th className="pb-3 font-medium">Tipo</th><th className="pb-3 font-medium">Pessoa</th><th className="pb-3 font-medium">Pagamento</th><th className="pb-3 font-medium">Valor</th><th className="pb-3 font-medium">Situação</th><th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{filtered.map((entry) => <tr key={entry.id} className={entry.is_cancelled ? "opacity-55" : ""}><td className="py-3 pr-3">{new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`))}</td><td className="py-3 pr-3">{entry.entry_type === "dizimo" ? "Dízimo" : entry.entry_type === "oferta" ? "Oferta" : "Despesa"}</td><td className="py-3 pr-3">{entry.entry_type === "despesa" ? entry.category ?? "—" : entry.entry_type === "oferta" || !entry.member_id ? "Anônimo" : memberNames.get(entry.member_id) ?? "Membro inativo"}</td><td className="py-3 pr-3">{paymentLabels[entry.payment_method]}</td><td className="py-3 pr-3 tabular font-semibold">{brl(entry.amount_cents)}</td><td className="py-3 pr-3">{entry.is_cancelled ? <span className="text-xs text-destructive">Cancelado</span> : <span className="text-xs text-success">Ativo</span>}</td><td className="py-3 text-right"><div className="inline-flex gap-1">{!entry.is_cancelled ? <><Button variant="ghost" size="icon" aria-label="Editar lançamento" onClick={() => openEdit(entry)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label="Cancelar lançamento" onClick={() => void cancelEntry(entry)}><Ban size={16} /></Button></> : null}</div></td></tr>)}</tbody></table></div> : <div className="py-12 text-center"><Wallet className="mx-auto text-muted-foreground" size={28} /><p className="mt-3 text-sm font-medium">Nenhum lançamento neste período</p><p className="mt-1 text-xs text-muted-foreground">Altere os filtros ou registre uma nova entrada.</p></div>}
+          <p className="mt-4 border-t pt-4 text-right text-sm font-semibold">Entradas: {brl(totals.tithe + totals.offering)} · Despesas: {brl(totals.expenses)} · Saldo: {brl(totals.tithe + totals.offering - totals.expenses)}</p>
         </CardContent></Card>
-        {formOpen ? <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}><section role="dialog" aria-modal="true" aria-labelledby="entry-form-title" className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card p-5 shadow-raised sm:rounded-2xl sm:p-7"><div className="mb-5 flex items-center justify-between"><div><h2 id="entry-form-title" className="font-display text-2xl font-semibold">{editingId ? "Editar lançamento" : "Novo lançamento"}</h2><p className="mt-1 text-sm text-muted-foreground">Registre o dízimo ou a oferta recebida.</p></div><Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => setFormOpen(false)}><X /></Button></div>
-          <form onSubmit={saveEntry} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="entry-type">Tipo</Label><select id="entry-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.entry_type} onChange={(event) => setForm({ ...form, entry_type: event.target.value as EntryForm["entry_type"], member_id: "" })}><option value="dizimo">Dízimo</option><option value="oferta">Oferta</option></select></div><div className="space-y-1.5"><Label htmlFor="entry-amount">Valor (R$)</Label><Input id="entry-amount" required inputMode="decimal" placeholder="0,00" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></div></div>
+        {formOpen ? <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}><section role="dialog" aria-modal="true" aria-labelledby="entry-form-title" className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card p-5 shadow-raised sm:rounded-2xl sm:p-7"><div className="mb-5 flex items-center justify-between"><div><h2 id="entry-form-title" className="font-display text-2xl font-semibold">{editingId ? "Editar lançamento" : "Novo lançamento"}</h2><p className="mt-1 text-sm text-muted-foreground">Registre uma entrada ou despesa da igreja.</p></div><Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => setFormOpen(false)}><X /></Button></div>
+          <form onSubmit={saveEntry} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="entry-type">Tipo</Label><select id="entry-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.entry_type} onChange={(event) => setForm({ ...form, entry_type: event.target.value as EntryForm["entry_type"], member_id: "" })}><option value="dizimo">Dízimo</option><option value="oferta">Oferta</option><option value="despesa">Despesa</option></select></div><div className="space-y-1.5"><Label htmlFor="entry-amount">Valor (R$)</Label><Input id="entry-amount" required inputMode="decimal" placeholder="0,00" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></div></div>
             <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="entry-date">Data</Label><Input id="entry-date" required type="date" value={form.entry_date} onChange={(event) => setForm({ ...form, entry_date: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="entry-payment">Forma de pagamento</Label><select id="entry-payment" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.payment_method} onChange={(event) => setForm({ ...form, payment_method: event.target.value as EntryForm["payment_method"] })}><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="transferencia">Transferência</option><option value="outro">Outro</option></select></div></div>
-            {form.entry_type === "dizimo" ? <div className="space-y-1.5"><Label htmlFor="entry-member">Membro (opcional)</Label><select id="entry-member" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.member_id} onChange={(event) => setForm({ ...form, member_id: event.target.value })}><option value="">Dízimo anônimo</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></div> : <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">As ofertas são registradas sem identificação do doador.</p>}
+            {form.entry_type === "despesa" ? <div className="space-y-1.5"><Label htmlFor="entry-category">Categoria da despesa</Label><select id="entry-category" required className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}><option value="">Selecione</option>{expenseCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></div> : form.entry_type === "dizimo" ? <div className="space-y-1.5"><Label htmlFor="entry-member">Membro (opcional)</Label><select id="entry-member" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.member_id} onChange={(event) => setForm({ ...form, member_id: event.target.value })}><option value="">Dízimo anônimo</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></div> : <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">As ofertas são registradas sem identificação do doador.</p>}
             <div className="space-y-1.5"><Label htmlFor="entry-notes">Observação</Label><textarea id="entry-notes" rows={3} maxLength={1000} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>
             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : null} Salvar lançamento</Button></div>
           </form></section></div> : null}
