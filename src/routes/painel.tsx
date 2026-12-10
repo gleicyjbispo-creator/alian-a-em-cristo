@@ -239,13 +239,13 @@ function DashboardPage() {
             <a href="/aniversarios" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Cake size={18} /> Aniversários</a>
             <Link to="/painel" search={{ aba: "reuniao" }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Users size={18} /> Reuniões</Link>
             <Link to="/painel" search={{ aba: "planejamento" }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><CalendarDays size={18} /> Planejamento anual</Link>
-            {role === "admin" ? <a href="/financeiro" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Wallet size={18} /> Financeiro</a> : null}
+            {role === "admin" || role === "tesoureiro" ? <a href="/financeiro" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Wallet size={18} /> Tesouraria</a> : null}
           </nav>
         </div>
         <div className="mt-auto rounded-xl border border-sidebar-border bg-sidebar-accent/60 p-4">
           <p className="text-xs text-sidebar-foreground/60">Acesso conectado</p>
           <p className="mt-1 truncate text-sm font-medium">{email}</p>
-          <p className="mt-1 text-xs text-sidebar-foreground/60">{role === "admin" ? "Administrador" : "Secretaria"}</p>
+          <p className="mt-1 text-xs text-sidebar-foreground/60">{role === "admin" ? "Administrador" : role === "tesoureiro" ? "Tesoureira" : "Secretaria"}</p>
           <Button variant="ghost" className="mt-3 w-full justify-start px-0 text-sidebar-foreground hover:bg-transparent hover:text-gold" onClick={signOut}><LogOut /> Sair do sistema</Button>
         </div>
       </aside>
@@ -270,12 +270,12 @@ function DashboardPage() {
               <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/aniversarios">Aniversários</a>
               <Link to="/painel" search={{ aba: "reuniao" }} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Reuniões</Link>
               <Link to="/painel" search={{ aba: "planejamento" }} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Planejamento anual</Link>
-              {role === "admin" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/financeiro">Financeiro</a> : null}
+              {role === "admin" || role === "tesoureiro" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/financeiro">Tesouraria</a> : null}
               <button className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" onClick={signOut}>Sair do sistema</button>
             </div> : null}
           </div>
           <div className="hidden items-center gap-3 lg:flex">
-            <span className="text-right text-xs text-muted-foreground">{email}<br />{role === "admin" ? "Administrador" : "Secretaria"}</span>
+            <span className="text-right text-xs text-muted-foreground">{email}<br />{role === "admin" ? "Administrador" : role === "tesoureiro" ? "Tesoureira" : "Secretaria"}</span>
             <Button variant="outline" size="sm" onClick={signOut}><LogOut /> Sair</Button>
           </div>
         </header>
@@ -336,7 +336,7 @@ function DashboardPage() {
                 <CardContent className="grid gap-2">
                   <a href="/membros" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><Users className="text-primary" size={18} /> Cadastro de membros</span><ArrowUpRight size={16} /></a>
                   <a href="/visitantes" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><UserRoundPlus className="text-primary" size={18} /> Registrar visitante</span><ArrowUpRight size={16} /></a>
-                  {role === "admin" ? <a href="/financeiro" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><Wallet className="text-primary" size={18} /> Lançar entrada financeira</span><ArrowUpRight size={16} /></a> : null}
+                  {role === "admin" || role === "tesoureiro" ? <a href="/financeiro" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><Wallet className="text-primary" size={18} /> Abrir tesouraria</span><ArrowUpRight size={16} /></a> : null}
                 </CardContent>
               </Card>
             </div>
