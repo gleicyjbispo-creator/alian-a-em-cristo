@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 
 import { supabase } from "@/integrations/supabase/client";
 
-export type AppRole = "admin" | "secretaria";
+export type AppRole = "admin" | "secretaria" | "tesoureiro";
 export type Me = { id: string; email: string; role: AppRole | null };
 
 async function fetchMe(): Promise<Me | null> {
@@ -29,5 +29,5 @@ export const meQueryOptions = queryOptions({
 
 export const ROLE_LABEL: Record<AppRole, string> = {
   admin: "Administrador",
-  secretaria: "Secretaria",
+  secretaria: "Secretaria",\n  tesoureiro: "Tesouraria",
 };
