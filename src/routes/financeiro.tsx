@@ -144,6 +144,10 @@ function FinancePage() {
       toast.error("Informe um valor maior que zero.");
       return;
     }
+    if (form.entry_type === "despesa" && receiptFile && receiptFile.size > 10 * 1024 * 1024) {
+      toast.error("A nota deve ter no máximo 10 MB.");
+      return;
+    }
     setSaving(true);
     const payload = {
       entry_type: form.entry_type,
@@ -163,13 +167,6 @@ function FinancePage() {
       return;
     }
     if (form.entry_type === "despesa" && receiptFile) {
-      if (receiptFile.size > 10 * 1024 * 1024) {
-        toast.error("A nota deve ter no máximo 10 MB. O lançamento foi salvo sem o anexo.");
-        setFormOpen(false);
-        setSaving(false);
-        await load();
-        return;
-      }
       const safeName = receiptFile.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-zA-Z0-9._-]/g, "_");
       const storagePath = result.data.id + "/" + Date.now() + "-" + safeName;
       const upload = await supabase.storage.from("treasury-receipts").upload(storagePath, receiptFile, { contentType: receiptFile.type, upsert: false });
