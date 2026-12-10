@@ -148,7 +148,7 @@ function FinancePage() {
       payment_method: form.payment_method,
       member_id: form.entry_type === "dizimo" ? form.member_id || null : null,
       notes: form.notes.trim() || null,
-      category: form.category.trim() || null,
+      category: form.entry_type === "despesa" ? form.category.trim() || null : null,
     };
     const result = editingId
       ? await supabase.from("financial_entries").update(payload).eq("id", editingId)
@@ -181,9 +181,10 @@ function FinancePage() {
 
   function exportPdf() {
     const rows = filtered.map((entry) => `<tr><td>${new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`))}</td><td>${entry.entry_type === "dizimo" ? "Dízimo" : entry.entry_type === "oferta" ? "Oferta" : "Despesa"}</td><td>${entry.category ?? "—"}</td><td>${paymentLabels[entry.payment_method]}</td><td>${brl(entry.amount_cents)}</td><td>${entry.is_cancelled ? "Cancelado" : "Ativo"}</td></tr>`).join("");
-    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório da tesouraria MARC</title><style>body{font:14px Arial,sans-serif;padding:28px;color:#222}h1{margin:0 0 6px}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:9px;text-align:left}th{background:#f3f3f3}.totais{margin-top:22px;line-height:1.8}@media print{body{padding:0}}</style></head><body><h1>Relatório da tesouraria · MARC</h1><p>Período: ${month}/${year} · Gerado em ${new Date().toLocaleDateString("pt-BR")}</p><div class="totais"><b>Dízimos:</b> ${brl(totals.tithe)}<br><b>Ofertas:</b> ${brl(totals.offering)}<br><b>Despesas:</b> ${brl(totals.expenses)}<br><b>Saldo:</b> ${brl(totals.tithe + totals.offering - totals.expenses)}</div><table><thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Pagamento</th><th>Valor</th><th>Situação</th></tr></thead><tbody>${rows}</tbody></table><script>window.onload=()=>window.print()<\\/script></body></html>`;
+    const html = `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Relatório da tesouraria MARC</title><style>body{font:14px Arial,sans-serif;padding:28px;color:#222}h1{margin:0 0 6px}p{color:#555}table{width:100%;border-collapse:collapse;margin-top:24px}th,td{border-bottom:1px solid #ddd;padding:9px;text-align:left}th{background:#f3f3f3}.totais{margin-top:22px;line-height:1.8}@media print{body{padding:0}}</style></head><body><h1>Relatório da tesouraria · MARC</h1><p>Período: ${month}/${year} · Gerado em ${new Date().toLocaleDateString("pt-BR")}</p><div class="totais"><b>Dízimos:</b> ${brl(totals.tithe)}<br><b>Ofertas:</b> ${brl(totals.offering)}<br><b>Despesas:</b> ${brl(totals.expenses)}<br><b>Saldo:</b> ${brl(totals.tithe + totals.offering - totals.expenses)}</div><table><thead><tr><th>Data</th><th>Tipo</th><th>Categoria</th><th>Pagamento</th><th>Valor</th><th>Situação</th></tr></thead><tbody>${rows}</tbody></table></body></html>`;
     const w = window.open("", "_blank");
     if (!w) { toast.error("Permita pop-ups para gerar o PDF."); return; }
+    w.onload = () => w.print();
     w.document.write(html);
     w.document.close();
   }
