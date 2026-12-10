@@ -6,7 +6,8 @@ ALTER TABLE public.members
   ADD COLUMN IF NOT EXISTS member_number bigint GENERATED ALWAYS AS IDENTITY,
   ADD COLUMN IF NOT EXISTS member_type text NOT NULL DEFAULT 'adulto',
   ADD COLUMN IF NOT EXISTS guardian_name text,
-  ADD COLUMN IF NOT EXISTS guardian_phone text;
+  ADD COLUMN IF NOT EXISTS guardian_phone text,
+  ADD COLUMN IF NOT EXISTS cargo text;
 
 CREATE UNIQUE INDEX IF NOT EXISTS members_member_number_uidx
   ON public.members (member_number);
@@ -42,3 +43,5 @@ COMMENT ON COLUMN public.members.guardian_name IS
   'Nome do responsável legal quando o cadastro for de criança.';
 COMMENT ON COLUMN public.members.guardian_phone IS
   'Telefone/WhatsApp do responsável legal quando o cadastro for de criança.';
+COMMENT ON COLUMN public.members.cargo IS
+  'Cargo ou função do membro na igreja, quando aplicável.';
