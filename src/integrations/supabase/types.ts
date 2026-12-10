@@ -19,6 +19,7 @@ export type Database = {
           amount_cents: number
           cancelled_at: string | null
           cancelled_by: string | null
+          category: string | null
           created_at: string
           created_by: string | null
           entry_date: string
@@ -34,6 +35,7 @@ export type Database = {
           amount_cents: number
           cancelled_at?: string | null
           cancelled_by?: string | null
+          category?: string | null
           created_at?: string
           created_by?: string | null
           entry_date: string
@@ -49,6 +51,7 @@ export type Database = {
           amount_cents?: number
           cancelled_at?: string | null
           cancelled_by?: string | null
+          category?: string | null
           created_at?: string
           created_by?: string | null
           entry_date?: string
@@ -214,7 +217,7 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      treasury_member_options: { Row: { id: string; full_name: string }; Relationships: [] }
     }
     Functions: {
       convert_visitor_to_member: {
@@ -231,8 +234,8 @@ export type Database = {
       is_staff: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "secretaria"
-      entry_type: "dizimo" | "oferta"
+      app_role: "admin" | "secretaria" | "tesoureiro"
+      entry_type: "dizimo" | "oferta" | "despesa"
       member_status: "ativo" | "inativo"
       payment_method: "pix" | "dinheiro" | "transferencia" | "outro"
     }
