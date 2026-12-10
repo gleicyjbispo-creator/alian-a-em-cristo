@@ -15,9 +15,11 @@ async function fetchMe(): Promise<Me | null> {
   const list = (roles ?? []).map((r) => r.role);
   const role: AppRole | null = list.includes("admin")
     ? "admin"
-    : list.includes("secretaria")
-      ? "secretaria"
-      : null;
+    : list.includes("tesoureiro")
+      ? "tesoureiro"
+      : list.includes("secretaria")
+        ? "secretaria"
+        : null;
   return { id: data.user.id, email: data.user.email ?? "", role };
 }
 
@@ -29,5 +31,6 @@ export const meQueryOptions = queryOptions({
 
 export const ROLE_LABEL: Record<AppRole, string> = {
   admin: "Administrador",
-  secretaria: "Secretaria",\n  tesoureiro: "Tesouraria",
+  secretaria: "Secretaria",
+  tesoureiro: "Tesouraria",
 };
