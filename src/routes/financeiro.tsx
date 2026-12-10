@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Download, Loader2, Plus, Search, Pencil, Ban, Wallet, X, ShieldAlert } from "lucide-react";
+import { ArrowLeft, Download, Loader2, Plus, Search, Pencil, Ban, Wallet, X, ShieldAlert, Paperclip, FileUp } from "lucide-react";
 import { toast } from "sonner";
 
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +21,7 @@ type Entry = {
   category: string | null;
   is_cancelled: boolean;
   cancelled_at: string | null;
+  receipt_path: string | null;
 };
 type MemberOption = { id: string; full_name: string };
 type EntryForm = { entry_type: Entry["entry_type"]; amount: string; entry_date: string; payment_method: Entry["payment_method"]; member_id: string; notes: string; category: string };
@@ -62,6 +63,7 @@ function FinancePage() {
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -83,7 +85,7 @@ function FinancePage() {
     const firstDay = `${year}-${month}-01`;
     const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).toISOString().slice(0, 10);
     const [entryResult, memberResult] = await Promise.all([
-      supabase.from("financial_entries").select("id, entry_type, amount_cents, entry_date, payment_method, member_id, notes, category, is_cancelled, cancelled_at").gte("entry_date", firstDay).lte("entry_date", lastDay).order("entry_date", { ascending: false }),
+      supabase.from("financial_entries").select("id, entry_type, amount_cents, entry_date, payment_method, member_id, notes, category, is_cancelled, cancelled_at, receipt_path").gte("entry_date", firstDay).lte("entry_date", lastDay).order("entry_date", { ascending: false }),
       supabase.from("treasury_member_options").select("id, full_name").order("full_name"),
     ]);
     if (entryResult.error || memberResult.error) {
@@ -116,11 +118,13 @@ function FinancePage() {
   function openNew(entryType: EntryForm["entry_type"]) {
     setEditingId(null);
     setForm({ ...blank, entry_type: entryType, entry_date: new Date().toLocaleDateString("en-CA") });
+    setReceiptFile(null);
     setFormOpen(true);
   }
   function openEdit(entry: Entry) {
     if (entry.is_cancelled) return;
     setEditingId(entry.id);
+    setReceiptFile(null);
     setForm({
       entry_type: entry.entry_type,
       amount: (entry.amount_cents / 100).toFixed(2).replace(".", ","),
@@ -151,17 +155,41 @@ function FinancePage() {
       category: form.entry_type === "despesa" ? form.category.trim() || null : null,
     };
     const result = editingId
-      ? await supabase.from("financial_entries").update(payload).eq("id", editingId)
-      : await supabase.from("financial_entries").insert({ ...payload, created_by: userId });
-    if (result.error) {
+      ? await supabase.from("financial_entries").update(payload).eq("id", editingId).select("id").single()
+      : await supabase.from("financial_entries").insert({ ...payload, created_by: userId }).select("id").single();
+    if (result.error || !result.data?.id) {
       toast.error("Não foi possível salvar o lançamento. " + result.error.message);
       setSaving(false);
       return;
+    }
+    if (form.entry_type === "despesa" && receiptFile) {
+      if (receiptFile.size > 10 * 1024 * 1024) {
+        toast.error("A nota deve ter no máximo 10 MB. O lançamento foi salvo sem o anexo.");
+        setFormOpen(false);
+        setSaving(false);
+        await load();
+        return;
+      }
+      const safeName = receiptFile.name.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-zA-Z0-9._-]/g, "_");
+      const storagePath = result.data.id + "/" + Date.now() + "-" + safeName;
+      const upload = await supabase.storage.from("treasury-receipts").upload(storagePath, receiptFile, { contentType: receiptFile.type, upsert: false });
+      if (upload.error) {
+        toast.error("Despesa salva, mas não foi possível anexar a nota: " + upload.error.message);
+      } else {
+        const attached = await supabase.from("financial_entries").update({ receipt_path: storagePath }).eq("id", result.data.id);
+        if (attached.error) toast.error("Arquivo enviado, mas não foi possível vinculá-lo à despesa.");
+      }
     }
     toast.success(editingId ? "Lançamento atualizado." : form.entry_type === "despesa" ? "Despesa registrada." : "Entrada registrada.");
     setFormOpen(false);
     setSaving(false);
     await load();
+  }
+
+  async function openReceipt(path: string) {
+    const { data, error: urlError } = await supabase.storage.from("treasury-receipts").createSignedUrl(path, 60);
+    if (urlError || !data?.signedUrl) { toast.error("Não foi possível abrir o comprovante."); return; }
+    window.open(data.signedUrl, "_blank", "noopener,noreferrer");
   }
 
   async function cancelEntry(entry: Entry) {
@@ -222,13 +250,14 @@ function FinancePage() {
           <div className="mb-5 grid gap-3 sm:grid-cols-4"><div className="relative sm:col-span-2"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} /><Input className="pl-9" placeholder="Buscar membro ou observação" value={search} onChange={(event) => setSearch(event.target.value)} /></div><select aria-label="Mês" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={month} onChange={(event) => setMonth(event.target.value)}>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}</select><Input aria-label="Ano" type="number" min="2020" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></div>
           <div className="mb-4 flex flex-wrap gap-2"><Button size="sm" variant={typeFilter === "todos" ? "soft" : "outline"} onClick={() => setTypeFilter("todos")}>Todos</Button><Button size="sm" variant={typeFilter === "dizimo" ? "soft" : "outline"} onClick={() => setTypeFilter("dizimo")}>Dízimos</Button><Button size="sm" variant={typeFilter === "oferta" ? "soft" : "outline"} onClick={() => setTypeFilter("oferta")}>Ofertas</Button><Button size="sm" variant={typeFilter === "despesa" ? "soft" : "outline"} onClick={() => setTypeFilter("despesa")}>Despesas</Button></div>
           {error ? <div role="alert" className="mb-4 flex gap-2 rounded-lg bg-destructive-soft p-3 text-sm text-destructive"><ShieldAlert size={18} />{error}</div> : null}
-          {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando lançamentos...</div> : filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Data</th><th className="pb-3 font-medium">Tipo</th><th className="pb-3 font-medium">Pessoa</th><th className="pb-3 font-medium">Pagamento</th><th className="pb-3 font-medium">Valor</th><th className="pb-3 font-medium">Situação</th><th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{filtered.map((entry) => <tr key={entry.id} className={entry.is_cancelled ? "opacity-55" : ""}><td className="py-3 pr-3">{new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`))}</td><td className="py-3 pr-3">{entry.entry_type === "dizimo" ? "Dízimo" : entry.entry_type === "oferta" ? "Oferta" : "Despesa"}</td><td className="py-3 pr-3">{entry.entry_type === "despesa" ? entry.category ?? "—" : entry.entry_type === "oferta" || !entry.member_id ? "Anônimo" : memberNames.get(entry.member_id) ?? "Membro inativo"}</td><td className="py-3 pr-3">{paymentLabels[entry.payment_method]}</td><td className="py-3 pr-3 tabular font-semibold">{brl(entry.amount_cents)}</td><td className="py-3 pr-3">{entry.is_cancelled ? <span className="text-xs text-destructive">Cancelado</span> : <span className="text-xs text-success">Ativo</span>}</td><td className="py-3 text-right"><div className="inline-flex gap-1">{!entry.is_cancelled ? <><Button variant="ghost" size="icon" aria-label="Editar lançamento" onClick={() => openEdit(entry)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label="Cancelar lançamento" onClick={() => void cancelEntry(entry)}><Ban size={16} /></Button></> : null}</div></td></tr>)}</tbody></table></div> : <div className="py-12 text-center"><Wallet className="mx-auto text-muted-foreground" size={28} /><p className="mt-3 text-sm font-medium">Nenhum lançamento neste período</p><p className="mt-1 text-xs text-muted-foreground">Altere os filtros ou registre uma nova entrada.</p></div>}
+          {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando lançamentos...</div> : filtered.length ? <div className="overflow-x-auto"><table className="w-full min-w-[760px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Data</th><th className="pb-3 font-medium">Tipo</th><th className="pb-3 font-medium">Pessoa</th><th className="pb-3 font-medium">Pagamento</th><th className="pb-3 font-medium">Valor</th><th className="pb-3 font-medium">Comprovante</th><th className="pb-3 font-medium">Situação</th><th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{filtered.map((entry) => <tr key={entry.id} className={entry.is_cancelled ? "opacity-55" : ""}><td className="py-3 pr-3">{new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${entry.entry_date}T12:00:00Z`))}</td><td className="py-3 pr-3">{entry.entry_type === "dizimo" ? "Dízimo" : entry.entry_type === "oferta" ? "Oferta" : "Despesa"}</td><td className="py-3 pr-3">{entry.entry_type === "despesa" ? entry.category ?? "—" : entry.entry_type === "oferta" || !entry.member_id ? "Anônimo" : memberNames.get(entry.member_id) ?? "Membro inativo"}</td><td className="py-3 pr-3">{paymentLabels[entry.payment_method]}</td><td className="py-3 pr-3 tabular font-semibold">{brl(entry.amount_cents)}</td><td className="py-3 pr-3">{entry.receipt_path ? <Button variant="ghost" size="sm" onClick={() => void openReceipt(entry.receipt_path!)}><Paperclip size={15} /> Ver nota</Button> : "—"}</td><td className="py-3 pr-3">{entry.is_cancelled ? <span className="text-xs text-destructive">Cancelado</span> : <span className="text-xs text-success">Ativo</span>}</td><td className="py-3 text-right"><div className="inline-flex gap-1">{!entry.is_cancelled ? <><Button variant="ghost" size="icon" aria-label="Editar lançamento" onClick={() => openEdit(entry)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label="Cancelar lançamento" onClick={() => void cancelEntry(entry)}><Ban size={16} /></Button></> : null}</div></td></tr>)}</tbody></table></div> : <div className="py-12 text-center"><Wallet className="mx-auto text-muted-foreground" size={28} /><p className="mt-3 text-sm font-medium">Nenhum lançamento neste período</p><p className="mt-1 text-xs text-muted-foreground">Altere os filtros ou registre uma nova entrada.</p></div>}
           <p className="mt-4 border-t pt-4 text-right text-sm font-semibold">Entradas: {brl(totals.tithe + totals.offering)} · Despesas: {brl(totals.expenses)} · Saldo: {brl(totals.tithe + totals.offering - totals.expenses)}</p>
         </CardContent></Card>
         {formOpen ? <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/45 p-0 sm:items-center sm:p-4" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setFormOpen(false); }}><section role="dialog" aria-modal="true" aria-labelledby="entry-form-title" className="max-h-[92vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-card p-5 shadow-raised sm:rounded-2xl sm:p-7"><div className="mb-5 flex items-center justify-between"><div><h2 id="entry-form-title" className="font-display text-2xl font-semibold">{editingId ? "Editar lançamento" : "Novo lançamento"}</h2><p className="mt-1 text-sm text-muted-foreground">Registre uma entrada ou despesa da igreja.</p></div><Button variant="ghost" size="icon" aria-label="Fechar" onClick={() => setFormOpen(false)}><X /></Button></div>
           <form onSubmit={saveEntry} className="space-y-4"><div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="entry-type">Tipo</Label><select id="entry-type" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.entry_type} onChange={(event) => setForm({ ...form, entry_type: event.target.value as EntryForm["entry_type"], member_id: "" })}><option value="dizimo">Dízimo</option><option value="oferta">Oferta</option><option value="despesa">Despesa</option></select></div><div className="space-y-1.5"><Label htmlFor="entry-amount">Valor (R$)</Label><Input id="entry-amount" required inputMode="decimal" placeholder="0,00" value={form.amount} onChange={(event) => setForm({ ...form, amount: event.target.value })} /></div></div>
             <div className="grid gap-4 sm:grid-cols-2"><div className="space-y-1.5"><Label htmlFor="entry-date">Data</Label><Input id="entry-date" required type="date" value={form.entry_date} onChange={(event) => setForm({ ...form, entry_date: event.target.value })} /></div><div className="space-y-1.5"><Label htmlFor="entry-payment">Forma de pagamento</Label><select id="entry-payment" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.payment_method} onChange={(event) => setForm({ ...form, payment_method: event.target.value as EntryForm["payment_method"] })}><option value="pix">Pix</option><option value="dinheiro">Dinheiro</option><option value="transferencia">Transferência</option><option value="outro">Outro</option></select></div></div>
             {form.entry_type === "despesa" ? <div className="space-y-1.5"><Label htmlFor="entry-category">Categoria da despesa</Label><select id="entry-category" required className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })}><option value="">Selecione</option>{expenseCategories.map((category) => <option key={category} value={category}>{category}</option>)}</select></div> : form.entry_type === "dizimo" ? <div className="space-y-1.5"><Label htmlFor="entry-member">Membro (opcional)</Label><select id="entry-member" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={form.member_id} onChange={(event) => setForm({ ...form, member_id: event.target.value })}><option value="">Dízimo anônimo</option>{members.map((member) => <option key={member.id} value={member.id}>{member.full_name}</option>)}</select></div> : <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">As ofertas são registradas sem identificação do doador.</p>}
+            {form.entry_type === "despesa" ? <div className="space-y-2 rounded-lg border border-dashed p-3"><Label htmlFor="entry-receipt">Nota fiscal ou comprovante</Label><Input id="entry-receipt" type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setReceiptFile(event.target.files?.[0] ?? null)} /><p className="text-xs text-muted-foreground">Anexe foto ou PDF da nota (máximo 10 MB). O arquivo ficará vinculado a esta despesa.</p>{receiptFile ? <p className="flex items-center gap-2 text-sm"><FileUp size={16} />{receiptFile.name}</p> : null}</div> : null}
             <div className="space-y-1.5"><Label htmlFor="entry-notes">Observação</Label><textarea id="entry-notes" rows={3} maxLength={1000} className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={form.notes} onChange={(event) => setForm({ ...form, notes: event.target.value })} /></div>
             <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end"><Button type="button" variant="outline" onClick={() => setFormOpen(false)}>Cancelar</Button><Button type="submit" disabled={saving}>{saving ? <Loader2 className="animate-spin" /> : null} Salvar lançamento</Button></div>
           </form></section></div> : null}
