@@ -84,7 +84,7 @@ function FinancePage() {
     const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).toISOString().slice(0, 10);
     const [entryResult, memberResult] = await Promise.all([
       supabase.from("financial_entries").select("id, entry_type, amount_cents, entry_date, payment_method, member_id, notes, category, is_cancelled, cancelled_at").gte("entry_date", firstDay).lte("entry_date", lastDay).order("entry_date", { ascending: false }),
-      supabase.from("members").select("id, full_name").eq("status", "ativo").order("full_name"),
+      supabase.from("treasury_member_options").select("id, full_name").order("full_name"),
     ]);
     if (entryResult.error || memberResult.error) {
       setError("Não foi possível carregar o financeiro. Verifique as políticas RLS e a conexão do Supabase.");
