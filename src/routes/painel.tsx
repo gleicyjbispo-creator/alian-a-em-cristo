@@ -131,6 +131,14 @@ function DashboardPage() {
       }
       if (active) setRole(userRole);
 
+      if (userRole === "tesoureiro") {
+        if (active) {
+          setData({ members: [], visitorsThisMonth: 0, financial: null });
+          setLoading(false);
+        }
+        return;
+      }
+
       const today = saoPauloDate();
       const monthStart = `${today.slice(0, 7)}-01`;
       const [membersResult, visitorsResult] = await Promise.all([
@@ -235,12 +243,12 @@ function DashboardPage() {
           <p className="px-3 text-[11px] font-semibold uppercase tracking-[0.18em] text-sidebar-foreground/50">Menu principal</p>
           <nav className="mt-3 space-y-1">
             <a href="/painel" className="flex items-center gap-3 rounded-xl bg-sidebar-accent px-3 py-3 text-sm font-semibold text-sidebar-accent-foreground"><Church size={18} /> Visão geral</a>
-            <a href="/membros" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Users size={18} /> Membros</a>
-            <a href="/visitantes" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><UserRoundPlus size={18} /> Visitantes</a>
+            {role !== "tesoureiro" ? <a href="/membros" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Users size={18} /> Membros</a> : null}
+            {role !== "tesoureiro" ? <a href="/visitantes" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><UserRoundPlus size={18} /> Visitantes</a> : null}
             {role === "admin" ? <a href="/dizimistas" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Wallet size={18} /> Dizimistas</a> : null}
-            <a href="/aniversarios" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Cake size={18} /> Aniversários</a>
-            <Link to="/painel" search={{ aba: "reuniao" }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Users size={18} /> Reuniões</Link>
-            <Link to="/painel" search={{ aba: "planejamento" }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><CalendarDays size={18} /> Planejamento anual</Link>
+            {role !== "tesoureiro" ? <a href="/aniversarios" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Cake size={18} /> Aniversários</a> : null}
+            {role !== "tesoureiro" ? <Link to="/painel" search={{ aba: "reuniao" }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Users size={18} /> Reuniões</Link> : null}
+            {role !== "tesoureiro" ? <Link to="/painel" search={{ aba: "planejamento" }} className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><CalendarDays size={18} /> Planejamento anual</Link> : null}
             {role === "admin" || role === "tesoureiro" ? <a href="/financeiro" className="flex items-center gap-3 rounded-xl px-3 py-3 text-sm text-sidebar-foreground/80 transition hover:bg-sidebar-accent"><Wallet size={18} /> Tesouraria</a> : null}
           </nav>
         </div>
@@ -266,12 +274,12 @@ function DashboardPage() {
             <Button variant="outline" size="icon" aria-label="Abrir menu" onClick={() => setMenuOpen(!menuOpen)}><Menu /></Button>
             {menuOpen ? <div className="absolute right-0 top-12 z-30 w-56 rounded-xl border bg-card p-2 shadow-raised">
               <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/painel">Visão geral</a>
-              <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/membros">Membros</a>
-              <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/visitantes">Visitantes</a>
+              {role !== "tesoureiro" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/membros">Membros</a> : null}
+              {role !== "tesoureiro" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/visitantes">Visitantes</a> : null}
               {role === "admin" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/dizimistas">Dizimistas</a> : null}
-              <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/aniversarios">Aniversários</a>
-              <Link to="/painel" search={{ aba: "reuniao" }} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Reuniões</Link>
-              <Link to="/painel" search={{ aba: "planejamento" }} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Planejamento anual</Link>
+              {role !== "tesoureiro" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/aniversarios">Aniversários</a> : null}
+              {role !== "tesoureiro" ? <Link to="/painel" search={{ aba: "reuniao" }} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Reuniões</Link> : null}
+              {role !== "tesoureiro" ? <Link to="/painel" search={{ aba: "planejamento" }} onClick={() => setMenuOpen(false)} className="block rounded-lg px-3 py-2 text-sm hover:bg-muted">Planejamento anual</Link> : null}
               {role === "admin" || role === "tesoureiro" ? <a className="block rounded-lg px-3 py-2 text-sm hover:bg-muted" href="/financeiro">Tesouraria</a> : null}
               <button className="block w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted" onClick={signOut}>Sair do sistema</button>
             </div> : null}
@@ -336,8 +344,8 @@ function DashboardPage() {
               <Card className="border-0 shadow-card">
                 <CardHeader><CardTitle className="font-display text-xl">Acesso rápido</CardTitle><CardDescription>Atalhos para as tarefas do dia a dia.</CardDescription></CardHeader>
                 <CardContent className="grid gap-2">
-                  <a href="/membros" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><Users className="text-primary" size={18} /> Cadastro de membros</span><ArrowUpRight size={16} /></a>
-                  <a href="/visitantes" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><UserRoundPlus className="text-primary" size={18} /> Registrar visitante</span><ArrowUpRight size={16} /></a>
+                  {role !== "tesoureiro" ? <a href="/membros" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><Users className="text-primary" size={18} /> Cadastro de membros</span><ArrowUpRight size={16} /></a> : null}
+                  {role !== "tesoureiro" ? <a href="/visitantes" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><UserRoundPlus className="text-primary" size={18} /> Registrar visitante</span><ArrowUpRight size={16} /></a> : null}
                   {role === "admin" || role === "tesoureiro" ? <a href="/financeiro" className="flex items-center justify-between rounded-xl border p-3 text-sm transition hover:border-primary/40 hover:bg-primary-soft/40"><span className="flex items-center gap-3"><Wallet className="text-primary" size={18} /> Abrir tesouraria</span><ArrowUpRight size={16} /></a> : null}
                 </CardContent>
               </Card>
