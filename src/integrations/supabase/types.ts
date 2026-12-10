@@ -63,6 +63,7 @@ export type Database = {
           member_id?: string | null
           notes?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"]
+          receipt_path?: string | null
           updated_at?: string
         }
         Relationships: [
