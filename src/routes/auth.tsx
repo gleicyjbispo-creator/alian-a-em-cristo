@@ -155,7 +155,7 @@ function AuthPage() {
       const hasAccess = roles?.some((item) => item.role === "admin" || item.role === "secretaria" || item.role === "tesoureiro");
       if (!hasAccess) {
         await supabase.auth.signOut();
-        setError("Sua conta existe, mas ainda não tem perfil de acesso ao sistema. Configure o perfil Administrador no Supabase e tente novamente.");
+        setError("Sua conta existe, mas ainda não tem perfil de acesso ao sistema. Configure o perfil Administrador, Secretaria ou Tesoureiro no Supabase e tente novamente.");
         setLoading(false);
         return;
       }
