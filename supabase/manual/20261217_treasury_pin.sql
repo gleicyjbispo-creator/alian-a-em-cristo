@@ -36,8 +36,5 @@ CREATE OR REPLACE FUNCTION public.treasury_pin_allowed() RETURNS boolean LANGUAG
 $$;
 REVOKE ALL ON FUNCTION public.treasury_pin_status(), public.treasury_pin_unlock(text,boolean), public.treasury_pin_allowed() FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.treasury_pin_status(), public.treasury_pin_unlock(text,boolean), public.treasury_pin_allowed() TO authenticated;
-DROP POLICY IF EXISTS treasury_pin_required ON public.financial_entries;
-CREATE POLICY treasury_pin_required ON public.financial_entries AS RESTRICTIVE FOR ALL TO authenticated USING (public.treasury_pin_allowed()) WITH CHECK (public.treasury_pin_allowed());
-DROP POLICY IF EXISTS treasury_pin_receipts ON storage.objects;
-CREATE POLICY treasury_pin_receipts ON storage.objects AS RESTRICTIVE FOR ALL TO authenticated USING (bucket_id <> 'treasury-receipts' OR public.treasury_pin_allowed()) WITH CHECK (bucket_id <> 'treasury-receipts' OR public.treasury_pin_allowed());
+-- Apenas a interface da tesouraria exige PIN; RLS existente permanece intacta.
 COMMIT;
