@@ -172,8 +172,9 @@ function MembersPage() {
     [members, categoryFilter, ministryTab],
   );
   const visibleCount = visibleMembers.length;
-  const adultCount = members.filter((member) => member.member_type === "adulto").length;
-  const childCount = members.filter((member) => member.member_type === "crianca").length;
+  const currentMinistryMembers = members.filter((member) => ministryOf(member.cargo) === ministryTab);
+  const adultCount = currentMinistryMembers.filter((member) => member.member_type === "adulto").length;
+  const childCount = currentMinistryMembers.filter((member) => member.member_type === "crianca").length;
   const ministryCounts = useMemo(() => ({
     membros: members.filter((member) => ministryOf(member.cargo) === "membros").length,
     obreiros: members.filter((member) => ministryOf(member.cargo) === "obreiros").length,
@@ -301,14 +302,14 @@ function MembersPage() {
         </div>
 
         <Card className="mt-7 border-0 shadow-card">
-          <CardHeader className="pb-3"><div className="flex items-center justify-between gap-3"><CardTitle className="font-display text-xl">Cadastro de membros</CardTitle><span className="text-sm text-muted-foreground">{visibleCount} registro(s)</span></div></CardHeader>
+          <CardHeader className="pb-3"><div className="flex items-center justify-between gap-3"><CardTitle className="font-display text-xl">{ministryTab === "membros" ? "Cadastro de membros" : ministryTab === "obreiros" ? "Cadastro de obreiros" : "Cadastro de pastores"}</CardTitle><span className="text-sm text-muted-foreground">{visibleCount} registro(s)</span></div></CardHeader>
           <CardContent>
             <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Categoria ministerial">
               {(["membros", "obreiros", "pastores"] as const).map((tab) => <Button key={tab} role="tab" aria-selected={ministryTab === tab} size="sm" variant={ministryTab === tab ? "default" : "outline"} onClick={() => setMinistryTab(tab)}>{tab === "membros" ? "Membros" : tab === "obreiros" ? "Obreiros" : "Pastores"} ({ministryCounts[tab]})</Button>)}
             </div>
             <p className="mb-3 text-xs text-muted-foreground">A separação usa o campo Cargo na igreja. Edite o cargo de cada pessoa para movê-la de aba sem perder o cadastro.</p>
             <div className="mb-4 flex flex-wrap gap-2">
-              <Button size="sm" variant={categoryFilter === "todos" ? "default" : "outline"} onClick={() => setCategoryFilter("todos")}>Todos ({members.length})</Button>
+              <Button size="sm" variant={categoryFilter === "todos" ? "default" : "outline"} onClick={() => setCategoryFilter("todos")}>Todos ({currentMinistryMembers.length})</Button>
               <Button size="sm" variant={categoryFilter === "adulto" ? "default" : "outline"} onClick={() => setCategoryFilter("adulto")}>Adultos ({adultCount})</Button>
               <Button size="sm" variant={categoryFilter === "crianca" ? "default" : "outline"} onClick={() => setCategoryFilter("crianca")}>Crianças ({childCount})</Button>
             </div>
