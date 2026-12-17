@@ -12,7 +12,8 @@ UPDATE public.financial_entries
    SET paid_at = entry_date
  WHERE entry_type = 'despesa'
    AND is_paid = true
-   AND paid_at IS NULL;
+   AND paid_at IS NULL
+   AND is_cancelled = false;
 
 COMMENT ON COLUMN public.financial_entries.is_paid IS
   'Indica se a despesa foi paga. Lançamentos anteriores à migração são considerados pagos.';
