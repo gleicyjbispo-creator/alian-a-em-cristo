@@ -20,6 +20,9 @@ export type Database = {
           cancelled_at: string | null
           cancelled_by: string | null
           category: string | null
+          due_date: string | null
+          is_paid: boolean
+          paid_at: string | null
           created_at: string
           created_by: string | null
           entry_date: string
@@ -37,6 +40,9 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           category?: string | null
+          due_date?: string | null
+          is_paid?: boolean
+          paid_at?: string | null
           created_at?: string
           created_by?: string | null
           entry_date: string
@@ -54,6 +60,9 @@ export type Database = {
           cancelled_at?: string | null
           cancelled_by?: string | null
           category?: string | null
+          due_date?: string | null
+          is_paid?: boolean
+          paid_at?: string | null
           created_at?: string
           created_by?: string | null
           entry_date?: string
