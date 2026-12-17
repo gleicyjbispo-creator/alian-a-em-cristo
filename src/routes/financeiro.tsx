@@ -53,6 +53,55 @@ export const Route = createFileRoute("/financeiro")({
 
 function FinancePage() {
   const navigate = useNavigate();
+  const [status, setStatus] = useState("loading");
+  const [pin, setPin] = useState("");
+  const [confirmPin, setConfirmPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [unlocked, setUnlocked] = useState(false);
+  const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args?: Record<string, unknown>) => Promise<{data: unknown; error: unknown}>;
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const {data} = await supabase.auth.getSession();
+      if (!data.session) { await navigate({to:"/auth",replace:true}); return; }
+      const result = await rpc("treasury_pin_status");
+      if (active) setStatus(result.error ? "error" : String(result.data));
+    })();
+    const {data: listener} = supabase.auth.onAuthStateChange((event) => { if(event === "SIGNED_OUT") { setUnlocked(false); setStatus("denied"); } });
+    return () => { active = false; listener.subscription.unsubscribe(); };
+  }, [navigate]);
+  useEffect(() => {
+    if (!unlocked) return;
+    const timer = window.setInterval(async () => {
+      const result = await rpc("treasury_pin_allowed");
+      if (result.error || result.data !== true) { setUnlocked(false); setStatus("locked"); }
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [unlocked]);
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (status === "setup" && pin !== confirmPin) { toast.error("Os códigos não coincidem."); return; }
+    setBusy(true);
+    try {
+      const result = await rpc("treasury_pin_unlock", {pin, setup: status === "setup"});
+      if (!result.error && result.data === "ok") { setUnlocked(true); setPin(""); setConfirmPin(""); setStatus("locked"); }
+      else toast.error(result.data === "blocked" ? "Limite de tentativas. Aguarde 15 minutos." : "Código inválido ou acesso indisponível.");
+    } finally { setBusy(false); }
+  }
+  if (unlocked) return <FinanceContent />;
+  return <main className="min-h-screen bg-background flex items-center justify-center p-5"><Card className="w-full max-w-md"><CardHeader><BrandMark /><CardTitle>Tesouraria restrita</CardTitle></CardHeader><CardContent className="space-y-4">
+    {status === "loading" ? <p>Verificando acesso...</p> : status === "setup" || status === "locked" ? <form onSubmit={submit} className="space-y-4">
+      <p>{status === "setup" ? "Cadastre o código único de seis dígitos." : "Digite o código de segurança da tesouraria."}</p>
+      <Label htmlFor="treasury-pin">Código de segurança</Label><Input id="treasury-pin" type="password" inputMode="numeric" autoComplete="off" maxLength={6} pattern="[0-9]{6}" required value={pin} onChange={e=>setPin(e.target.value.replace(/[^0-9]/g,""))} />
+      {status === "setup" && <><Label htmlFor="treasury-confirm">Confirme o código</Label><Input id="treasury-confirm" type="password" inputMode="numeric" maxLength={6} required value={confirmPin} onChange={e=>setConfirmPin(e.target.value.replace(/[^0-9]/g,""))} /></>}
+      <Button className="w-full" disabled={busy || pin.length !== 6} type="submit">{busy ? "Validando..." : status === "setup" ? "Cadastrar e desbloquear" : "Desbloquear tesouraria"}</Button>
+    </form> : <p>{status === "waiting" ? "Aguarde o administrador cadastrar o código." : "Acesso indisponível. Contate o administrador."}</p>}
+    <Button variant="outline" className="w-full" onClick={()=>void navigate({to:"/painel"})}>Voltar ao painel</Button>
+  </CardContent></Card></main>;
+}
+
+function FinanceContent() {
+  const navigate = useNavigate();
   const [entries, setEntries] = useState<Entry[]>([]);
   const [members, setMembers] = useState<MemberOption[]>([]);
   const [month, setMonth] = useState(String(new Date().getMonth() + 1).padStart(2, "0"));
