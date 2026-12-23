@@ -14,36 +14,15 @@ export type Database = {
   }
   public: {
     Tables: {
-      church_agenda: {
-        Row: {
-          date: string
-          details: string
-          id: string
-          kind: string
-          title: string
-        }
-        ComputedFields: never
-        Insert: {
-          date: string
-          details?: string
-          id?: string
-          kind: string
-          title: string
-        }
-        Update: {
-          date?: string
-          details?: string
-          id?: string
-          kind?: string
-          title?: string
-        }
-        Relationships: []
-      }
       financial_entries: {
         Row: {
           amount_cents: number
           cancelled_at: string | null
           cancelled_by: string | null
+          category: string | null
+          due_date: string | null
+          is_paid: boolean
+          paid_at: string | null
           created_at: string
           created_by: string | null
           entry_date: string
@@ -53,13 +32,17 @@ export type Database = {
           member_id: string | null
           notes: string | null
           payment_method: Database["public"]["Enums"]["payment_method"]
+          receipt_path: string | null
           updated_at: string
         }
-        ComputedFields: never
         Insert: {
           amount_cents: number
           cancelled_at?: string | null
           cancelled_by?: string | null
+          category?: string | null
+          due_date?: string | null
+          is_paid?: boolean
+          paid_at?: string | null
           created_at?: string
           created_by?: string | null
           entry_date: string
@@ -69,12 +52,17 @@ export type Database = {
           member_id?: string | null
           notes?: string | null
           payment_method: Database["public"]["Enums"]["payment_method"]
+          receipt_path?: string | null
           updated_at?: string
         }
         Update: {
           amount_cents?: number
           cancelled_at?: string | null
           cancelled_by?: string | null
+          category?: string | null
+          due_date?: string | null
+          is_paid?: boolean
+          paid_at?: string | null
           created_at?: string
           created_by?: string | null
           entry_date?: string
@@ -84,6 +72,7 @@ export type Database = {
           member_id?: string | null
           notes?: string | null
           payment_method?: Database["public"]["Enums"]["payment_method"]
+          receipt_path?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -103,7 +92,6 @@ export type Database = {
           updated_at: string
           updated_by: string | null
         }
-        ComputedFields: never
         Insert: {
           is_tither?: boolean
           member_id: string
@@ -129,7 +117,6 @@ export type Database = {
       members: {
         Row: {
           birth_date: string | null
-          cargo: string | null
           created_at: string
           created_by: string | null
           full_name: string
@@ -141,10 +128,8 @@ export type Database = {
           status: Database["public"]["Enums"]["member_status"]
           updated_at: string
         }
-        ComputedFields: never
         Insert: {
           birth_date?: string | null
-          cargo?: string | null
           created_at?: string
           created_by?: string | null
           full_name: string
@@ -152,13 +137,12 @@ export type Database = {
           joined_at?: string | null
           notes?: string | null
           phone?: string | null
-          phone_digits?: never
+          phone_digits?: string | null
           status?: Database["public"]["Enums"]["member_status"]
           updated_at?: string
         }
         Update: {
           birth_date?: string | null
-          cargo?: string | null
           created_at?: string
           created_by?: string | null
           full_name?: string
@@ -166,7 +150,7 @@ export type Database = {
           joined_at?: string | null
           notes?: string | null
           phone?: string | null
-          phone_digits?: never
+          phone_digits?: string | null
           status?: Database["public"]["Enums"]["member_status"]
           updated_at?: string
         }
@@ -179,7 +163,6 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
-        ComputedFields: never
         Insert: {
           created_at?: string
           id?: string
@@ -208,7 +191,6 @@ export type Database = {
           updated_at: string
           visit_date: string
         }
-        ComputedFields: never
         Insert: {
           converted_at?: string | null
           created_at?: string
@@ -218,7 +200,7 @@ export type Database = {
           member_id?: string | null
           notes?: string | null
           phone: string
-          phone_digits?: never
+          phone_digits?: string | null
           updated_at?: string
           visit_date: string
         }
@@ -231,7 +213,7 @@ export type Database = {
           member_id?: string | null
           notes?: string | null
           phone?: string
-          phone_digits?: never
+          phone_digits?: string | null
           updated_at?: string
           visit_date?: string
         }
@@ -247,7 +229,7 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      treasury_member_options: { Row: { id: string; full_name: string }; Relationships: [] }
     }
     Functions: {
       convert_visitor_to_member: {
@@ -264,8 +246,8 @@ export type Database = {
       is_staff: { Args: { _user_id: string }; Returns: boolean }
     }
     Enums: {
-      app_role: "admin" | "secretaria"
-      entry_type: "dizimo" | "oferta"
+      app_role: "admin" | "secretaria" | "tesoureiro"
+      entry_type: "dizimo" | "oferta" | "despesa"
       member_status: "ativo" | "inativo"
       payment_method: "pix" | "dinheiro" | "transferencia" | "outro"
     }
