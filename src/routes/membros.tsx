@@ -160,7 +160,10 @@ function MembersPage() {
         titherIds = new Set((tithers ?? []).filter((item) => item.is_tither).map((item) => item.member_id));
       }
     }
-    const orderedRows = [...(rows ?? [])].sort((a, b) => a.member_number - b.member_number);
+    const orderedRows = [...(rows ?? [])].sort((a, b) =>
+      a.full_name.localeCompare(b.full_name, "pt-BR", { sensitivity: "base" }) ||
+      a.member_number - b.member_number
+    );
     setMembers(orderedRows.map((member) => ({ ...member, is_tither: titherIds.has(member.id) })));
     setLoading(false);
   }, [navigate, search, statusFilter]);
