@@ -26,6 +26,42 @@ type Entry = {
   due_date: string | null;
   paid_at: string | null;
 };
+type CashEntry = Pick<Entry, "entry_type" | "amount_cents" | "entry_date" | "is_cancelled" | "is_paid" | "paid_at">;
+type CashSummary = { received: number; paid: number };
+
+function summarizeCash(entries: readonly CashEntry[], today: string, initial: CashSummary = { received: 0, paid: 0 }): CashSummary {
+  return entries.reduce((total, entry) => {
+    if (entry.is_cancelled) return total;
+    if (entry.entry_type === "despesa") {
+      if (entry.is_paid && (entry.paid_at ?? entry.entry_date) <= today) total.paid += entry.amount_cents;
+    } else if (entry.entry_date <= today) {
+      total.received += entry.amount_cents;
+    }
+    return total;
+  }, { ...initial });
+}
+
+// Consulta todo o histórico no mesmo banco, sem depender dos filtros da tabela.
+async function fetchCashSummary(): Promise<CashSummary | null> {
+  const today = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit",
+  }).format(new Date());
+  const pageSize = 500;
+  let summary: CashSummary = { received: 0, paid: 0 };
+  let offset = 0;
+  while (true) {
+    const { data, error, count } = await supabase.from("financial_entries")
+      .select("entry_type, amount_cents, entry_date, is_cancelled, is_paid, paid_at", { count: "exact" })
+      .order("id", { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error || !data || count === null) return null;
+    summary = summarizeCash(data, today, summary);
+    offset += data.length;
+    if (offset >= count) return summary;
+    if (!data.length) return null;
+  }
+}
+
 type DueOrder = "asc" | "desc";
 
 // Ordena somente as despesas, preservando a posição relativa das entradas.
@@ -118,6 +154,7 @@ function FinancePage() {
 function FinanceContent() {
   const navigate = useNavigate();
   const [entries, setEntries] = useState<Entry[]>([]);
+  const [cash, setCash] = useState<CashSummary | null>(null);
   const [members, setMembers] = useState<MemberOption[]>([]);
   const [month, setMonth] = useState(String(new Date().getMonth() + 1).padStart(2, "0"));
   const [year, setYear] = useState(String(new Date().getFullYear()));
@@ -153,10 +190,12 @@ function FinanceContent() {
 
     const firstDay = `${year}-${month}-01`;
     const lastDay = new Date(Date.UTC(Number(year), Number(month), 0)).toISOString().slice(0, 10);
-    const [entryResult, memberResult] = await Promise.all([
+    const [entryResult, memberResult, cashResult] = await Promise.all([
       supabase.from("financial_entries").select("id, entry_type, amount_cents, entry_date, payment_method, member_id, notes, category, is_cancelled, cancelled_at, receipt_path, is_paid, due_date, paid_at").gte("entry_date", firstDay).lte("entry_date", lastDay).order("entry_date", { ascending: false }),
       supabase.from("treasury_member_options").select("id, full_name").order("full_name"),
+      fetchCashSummary().catch(() => null),
     ]);
+    setCash(cashResult);
     if (entryResult.error || memberResult.error) {
       setError("Não foi possível carregar o financeiro. Verifique as políticas RLS e a conexão do Supabase.");
     } else {
@@ -402,7 +441,31 @@ function FinanceContent() {
       <header className="sticky top-0 z-10 flex items-center justify-between border-b bg-background/95 px-4 py-4 backdrop-blur md:px-8"><div className="flex items-center gap-3"><BrandMark /><BrandName /></div><Button variant="outline" size="sm" onClick={() => navigate({ to: "/painel" })}><ArrowLeft /> Painel</Button></header>
       <main className="mx-auto max-w-6xl px-4 py-8 md:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4"><div><p className="text-sm font-medium text-primary">Área exclusiva da tesouraria</p><h1 className="mt-1 font-display text-3xl font-semibold">Tesouraria</h1><p className="mt-2 text-sm text-muted-foreground">Controle de entradas, despesas e saldo da igreja.</p></div><div className="flex gap-2"><Button variant="outline" onClick={exportCsv} disabled={!filtered.length}><Download /> Exportar CSV</Button><Button variant="outline" onClick={exportPdf} disabled={!filtered.length}><Download /> Relatório PDF</Button><select aria-label="Período da prestação de contas" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={reportPeriod} onChange={(event) => setReportPeriod(event.target.value as "mes" | "trimestre" | "semestre")}><option value="mes">Mês</option><option value="trimestre">Trimestre</option><option value="semestre">Semestre</option></select><Button variant="outline" onClick={() => void exportAccountability()}><Download /> Prestação de contas</Button><Button onClick={() => openNew("dizimo")}><Plus /> Adicionar entrada</Button><Button variant="outline" onClick={() => openNew("despesa")}><Plus /> Adicionar saída</Button></div></div>
-        <div className="mt-7 grid gap-4 sm:grid-cols-3"><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de dízimos</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.tithe)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de ofertas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.offering)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Despesas pagas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.expenses)}</p></CardContent></Card></div>
+        <Card className="mt-7 border-primary/20 bg-primary/5 shadow-card">
+          <CardHeader className="pb-2">
+            <div className="flex items-center justify-between gap-3">
+              <CardTitle className="font-display text-xl">Caixa disponível</CardTitle>
+              <Wallet className="text-primary" size={24} />
+            </div>
+          </CardHeader>
+          <CardContent aria-live="polite" className="space-y-3">
+            {loading ? (
+              <p className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 size={16} className="animate-spin" /> Calculando saldo...</p>
+            ) : cash ? (
+              <>
+                <p className={`tabular text-3xl font-semibold sm:text-4xl ${cash.received - cash.paid < 0 ? "text-destructive" : "text-success"}`}>{brl(cash.received - cash.paid)}</p>
+                <div className="grid gap-2 text-sm sm:grid-cols-2">
+                  <div><span className="text-muted-foreground">Total recebido:</span> <strong>{brl(cash.received)}</strong></div>
+                  <div><span className="text-muted-foreground">Total pago:</span> <strong>{brl(cash.paid)}</strong></div>
+                </div>
+                <p className="text-xs text-muted-foreground">Saldo acumulado dos lançamentos até hoje, incluindo todos os meses e formas de pagamento. Despesas pendentes não são descontadas.</p>
+              </>
+            ) : (
+              <p role="alert" className="text-sm text-destructive">Não foi possível calcular o caixa. <button type="button" className="font-medium underline" onClick={() => void load()}>Tentar novamente</button></p>
+            )}
+          </CardContent>
+        </Card>
+        <div className="mt-4 grid gap-4 sm:grid-cols-3"><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de dízimos</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.tithe)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Total de ofertas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.offering)}</p></CardContent></Card><Card className="border-0 shadow-card"><CardContent className="p-5"><p className="text-sm text-muted-foreground">Despesas pagas</p><p className="mt-2 tabular text-2xl font-semibold">{brl(totals.expenses)}</p></CardContent></Card></div>
         <Card className="mt-4 border-0 shadow-card"><CardContent className="flex flex-wrap items-center justify-between gap-2 p-5"><span className="text-sm font-medium">Despesas pendentes no período</span><span className="text-xl font-semibold text-amber-600">{brl(totals.pending)}</span></CardContent></Card>
         <Card className="mt-6 border-0 shadow-card"><CardHeader><div className="flex items-center justify-between"><CardTitle className="font-display text-xl">Lançamentos</CardTitle><Wallet className="text-gold" /></div></CardHeader><CardContent>
           <div className="mb-5 grid gap-3 sm:grid-cols-4"><div className="relative sm:col-span-2"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" size={17} /><Input className="pl-9" placeholder="Buscar membro ou observação" value={search} onChange={(event) => setSearch(event.target.value)} /></div><select aria-label="Mês" className="h-10 rounded-md border border-input bg-background px-3 text-sm" value={month} onChange={(event) => setMonth(event.target.value)}>{monthNames.map((name, index) => <option key={name} value={String(index + 1).padStart(2, "0")}>{name}</option>)}</select><Input aria-label="Ano" type="number" min="2020" max="2100" value={year} onChange={(event) => setYear(event.target.value)} /></div>
