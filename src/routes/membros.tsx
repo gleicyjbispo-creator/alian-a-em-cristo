@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { AppRole } from "@/lib/auth";
+import { alphabeticallyNumbered } from "@/lib/list-ordering";
 
 type MinistryTab = "membros" | "obreiros" | "pastores";
 
@@ -85,7 +86,7 @@ function whatsappNumber(phone: string | null) {
 }
 
 export const Route = createFileRoute("/membros")({
-  head: () => ({ meta: [{ title: "Membros · MARC" }] }),
+  head: () => ({ meta: [{ title: "Membros · MARC" }, { name: "description", content: "Cadastro de membros da MARC com lista numerada em ordem alfabética." }, { property: "og:title", content: "Membros · MARC" }, { property: "og:description", content: "Cadastro de membros da MARC com lista numerada em ordem alfabética." }, { property: "og:type", content: "website" }, { name: "twitter:card", content: "summary" }] }),
   component: MembersPage,
 });
 
@@ -132,7 +133,7 @@ function MembersPage() {
     }
     setRole(userRole);
 
-    let query = supabase.from("members").select("*").order("created_at").order("id");
+    let query = supabase.from("members").select("*").order("full_name").order("id");
     if (statusFilter !== "todos") query = query.eq("status", statusFilter);
     const term = search.trim();
     if (term) {
@@ -160,7 +161,7 @@ function MembersPage() {
         titherIds = new Set((tithers ?? []).filter((item) => item.is_tither).map((item) => item.member_id));
       }
     }
-    const orderedRows = [...(rows ?? [])].sort((a, b) => a.member_number - b.member_number);
+    const orderedRows = rows ?? [];
     setMembers(orderedRows.map((member) => ({ ...member, is_tither: titherIds.has(member.id) })));
     setLoading(false);
   }, [navigate, search, statusFilter]);
@@ -168,7 +169,7 @@ function MembersPage() {
   useEffect(() => { void loadMembers(); }, [loadMembers]);
 
   const visibleMembers = useMemo(
-    () => members.filter((member) => ministryOf(member.cargo) === ministryTab && (categoryFilter === "todos" || member.member_type === categoryFilter)),
+    () => alphabeticallyNumbered(members.filter((member) => ministryOf(member.cargo) === ministryTab && (categoryFilter === "todos" || member.member_type === categoryFilter))),
     [members, categoryFilter, ministryTab],
   );
   const visibleCount = visibleMembers.length;
@@ -182,7 +183,7 @@ function MembersPage() {
   }), [members]);
 
   function selectMessage(member: Member, template: MessageTemplate) {
-    const firstName = member.full_name.trim().split(/\s+/)[0];
+    const firstName = member.full_name.trim().split(/\s+/)[0] ?? member.full_name;
     setMessageTemplate(template);
     setMessage(messageTemplates[template](firstName));
   }
@@ -307,7 +308,7 @@ function MembersPage() {
             <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Categoria ministerial">
               {(["membros", "obreiros", "pastores"] as const).map((tab) => <Button key={tab} role="tab" aria-selected={ministryTab === tab} size="sm" variant={ministryTab === tab ? "default" : "outline"} onClick={() => setMinistryTab(tab)}>{tab === "membros" ? "Membros" : tab === "obreiros" ? "Obreiros" : "Pastores"} ({ministryCounts[tab]})</Button>)}
             </div>
-            <p className="mb-3 text-xs text-muted-foreground">A separação usa o campo Cargo na igreja. Edite o cargo de cada pessoa para movê-la de aba sem perder o cadastro.</p>
+            <p className="mb-3 text-xs text-muted-foreground">A numeração segue a ordem alfabética da lista exibida, sem alterar o número permanente do cadastro. A separação usa o campo Cargo na igreja. Edite o cargo de cada pessoa para movê-la de aba sem perder o cadastro.</p>
             <div className="mb-4 flex flex-wrap gap-2">
               <Button size="sm" variant={categoryFilter === "todos" ? "default" : "outline"} onClick={() => setCategoryFilter("todos")}>Todos ({currentMinistryMembers.length})</Button>
               <Button size="sm" variant={categoryFilter === "adulto" ? "default" : "outline"} onClick={() => setCategoryFilter("adulto")}>Adultos ({adultCount})</Button>
@@ -321,7 +322,7 @@ function MembersPage() {
             </div>
             {error ? <div role="alert" className="mb-4 flex gap-2 rounded-lg bg-destructive-soft p-3 text-sm text-destructive"><ShieldAlert size={18} />{error}</div> : null}
             {loading ? <div className="flex justify-center py-12 text-sm text-muted-foreground"><Loader2 className="mr-2 animate-spin" /> Carregando membros...</div> : visibleMembers.length ? (
-              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Nº</th><th className="pb-3 font-medium">Nome</th><th className="pb-3 font-medium">Telefone</th><th className="pb-3 font-medium">Nascimento</th><th className="pb-3 font-medium">Situação</th>{role === "admin" ? <th className="pb-3 font-medium">Dizimista</th> : null}<th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{visibleMembers.map((member) => <tr key={member.id}><td className="py-3 pr-3 font-semibold text-primary">{member.member_number ? `#${String(member.member_number).padStart(4, "0")}` : "—"}</td><td className="py-3 pr-3 font-medium">{member.full_name}<span className="mt-0.5 block text-xs text-muted-foreground">{member.member_type === "crianca" ? "Criança" : "Adulto"}</span>{member.member_type === "crianca" && member.guardian_name ? <span className="mt-0.5 block text-xs text-muted-foreground">Responsável: {member.guardian_name}</span> : null}{member.cargo ? <span className="mt-0.5 block text-xs text-muted-foreground">{member.cargo}</span> : null}</td><td className="py-3 pr-3 text-muted-foreground">{member.phone || "—"}</td><td className="py-3 pr-3 text-muted-foreground">{member.birth_date ? new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${member.birth_date}T12:00:00Z`)) : "—"}</td><td className="py-3 pr-3"><span className={member.status === "ativo" ? "rounded-full bg-success-soft px-2.5 py-1 text-xs text-success" : "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"}>{member.status === "ativo" ? "Ativo" : "Inativo"}</span></td>{role === "admin" ? <td className="py-3 pr-3 text-muted-foreground">{member.is_tither ? "Sim" : "Não"}</td> : null}<td className="py-3 text-right"><div className="inline-flex gap-1"><Button variant="ghost" size="icon" aria-label={`Mensagem no WhatsApp para ${member.full_name}`} title={whatsappNumber(member.phone) ? "Preparar mensagem no WhatsApp" : "Cadastre um WhatsApp com DDD"} disabled={!whatsappNumber(member.phone)} onClick={() => { selectMessage(member, defaultTemplate); setRecipient(member); }}><MessageCircle size={16} /></Button><Button variant="ghost" size="icon" aria-label={`Editar ${member.full_name}`} onClick={() => openEdit(member)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label={member.status === "ativo" ? "Inativar membro" : "Reativar membro"} onClick={() => void toggleStatus(member)}><UserX size={16} /></Button></div></td></tr>)}</tbody></table></div>
+              <div className="overflow-x-auto"><table className="w-full min-w-[720px] text-left text-sm"><thead><tr className="border-b text-xs uppercase tracking-wide text-muted-foreground"><th className="pb-3 font-medium">Nº</th><th className="pb-3 font-medium">Nome</th><th className="pb-3 font-medium">Telefone</th><th className="pb-3 font-medium">Nascimento</th><th className="pb-3 font-medium">Situação</th>{role === "admin" ? <th className="pb-3 font-medium">Dizimista</th> : null}<th className="pb-3 text-right font-medium">Ações</th></tr></thead><tbody className="divide-y">{visibleMembers.map((member) => <tr key={member.id}><td className="py-3 pr-3 font-semibold text-primary">{String(member.display_number).padStart(4, "0")}</td><td className="py-3 pr-3 font-medium">{member.full_name}<span className="mt-0.5 block text-xs text-muted-foreground">{member.member_type === "crianca" ? "Criança" : "Adulto"}</span>{member.member_type === "crianca" && member.guardian_name ? <span className="mt-0.5 block text-xs text-muted-foreground">Responsável: {member.guardian_name}</span> : null}{member.cargo ? <span className="mt-0.5 block text-xs text-muted-foreground">{member.cargo}</span> : null}</td><td className="py-3 pr-3 text-muted-foreground">{member.phone || "—"}</td><td className="py-3 pr-3 text-muted-foreground">{member.birth_date ? new Intl.DateTimeFormat("pt-BR", { timeZone: "UTC" }).format(new Date(`${member.birth_date}T12:00:00Z`)) : "—"}</td><td className="py-3 pr-3"><span className={member.status === "ativo" ? "rounded-full bg-success-soft px-2.5 py-1 text-xs text-success" : "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"}>{member.status === "ativo" ? "Ativo" : "Inativo"}</span></td>{role === "admin" ? <td className="py-3 pr-3 text-muted-foreground">{member.is_tither ? "Sim" : "Não"}</td> : null}<td className="py-3 text-right"><div className="inline-flex gap-1"><Button variant="ghost" size="icon" aria-label={`Mensagem no WhatsApp para ${member.full_name}`} title={whatsappNumber(member.phone) ? "Preparar mensagem no WhatsApp" : "Cadastre um WhatsApp com DDD"} disabled={!whatsappNumber(member.phone)} onClick={() => { selectMessage(member, defaultTemplate); setRecipient(member); }}><MessageCircle size={16} /></Button><Button variant="ghost" size="icon" aria-label={`Editar ${member.full_name}`} onClick={() => openEdit(member)}><Pencil size={16} /></Button><Button variant="ghost" size="icon" aria-label={member.status === "ativo" ? "Inativar membro" : "Reativar membro"} onClick={() => void toggleStatus(member)}><UserX size={16} /></Button></div></td></tr>)}</tbody></table></div>
             ) : <div className="py-12 text-center"><Users className="mx-auto text-muted-foreground" size={28} /><p className="mt-3 text-sm font-medium">Nenhum membro encontrado</p><p className="mt-1 text-xs text-muted-foreground">Altere a busca ou cadastre um novo membro.</p></div>}
           </CardContent>
         </Card>

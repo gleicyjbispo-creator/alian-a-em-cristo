@@ -12,7 +12,7 @@ async function fetchMe(): Promise<Me | null> {
     .from("user_roles")
     .select("role")
     .eq("user_id", data.user.id);
-  const list = (roles ?? []).map((r) => r.role);
+  const list: string[] = (roles ?? []).map((r) => r.role);
   const role: AppRole | null = list.includes("admin")
     ? "admin"
     : list.includes("tesoureiro")

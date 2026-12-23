@@ -95,7 +95,6 @@ function VisitorsPage() {
     const payload = {
       full_name: form.full_name.trim(),
       phone: form.phone.trim(),
-      phone_digits: digits,
       visit_date: form.visit_date,
       notes: form.notes.trim() || null,
     };

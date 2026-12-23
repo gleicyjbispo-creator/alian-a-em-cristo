@@ -74,7 +74,7 @@ export const Route = createFileRoute("/painel")({
     ],
   }),
   validateSearch: (search: Record<string, unknown>): { aba?: AgendaKind } => {
-    return search.aba === "reuniao" || search.aba === "planejamento" ? { aba: search.aba } : {};
+    return search["aba"] === "reuniao" || search["aba"] === "planejamento" ? { aba: search["aba"] } : {};
   },
   component: DashboardPage,
 });
@@ -106,7 +106,7 @@ function DashboardPage() {
       const { data: roles, error: roleError } = await supabase
         .from("user_roles")
         .select("role")
-        .eq("user_id", user.id);
+        .eq("user_id", user.id).overrideTypes<{ role: string }[], { merge: false }>();
 
       if (roleError) {
         if (active) {
