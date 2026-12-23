@@ -31,3 +31,4 @@ use the editor.
 
 ## Project rules
 - Pages are top-level route files (`src/routes/painel.tsx`, etc.) that each check the session and role themselves; do not add a parallel `_authenticated/` tree, because duplicate or childless layouts collide on the same URL and break the build.
+- Preserve the app's existing data connection when changing lists or screens; replacing it with the attached Cloud instance hides records and treasury features held by the original service.
